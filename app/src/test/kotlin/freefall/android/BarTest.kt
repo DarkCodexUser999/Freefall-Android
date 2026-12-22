@@ -54,7 +54,7 @@ class BarTest {
     private fun root() = window("Freefall")
     private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
     private fun shown(v: View): Boolean = v.visibility == View.VISIBLE && (v.parent as? View)?.let(::shown) ?: true
-    private fun buttons() = all(root()).filter { it.hasOnClickListeners() && shown(it) && it !is EditText }
+    private fun buttons() = all(root()).filter { it.hasOnClickListeners() && shown(it) && it !is TextView }
     private fun names() = buttons().map { it.contentDescription.toString() }
     private fun texts() = all(root()).filterIsInstance<TextView>().filter { it !is EditText && shown(it) }.map { it.text.toString() }
     private fun tap(name: String) = buttons().first { it.contentDescription == name }.performClick()
@@ -108,6 +108,15 @@ class BarTest {
         assertFalse(takesKeyboard())
         assertFalse(flag(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON))
         assertEquals(listOf("Done."), texts())
+    }
+
+    @Test fun tappingAnAnswerStartsTheNextRequest() {
+        for (show in listOf<(String) -> Unit>(bar::result, bar::problem, bar::ask)) {
+            show("Opened Netflix.")
+            all(root()).filterIsInstance<TextView>().first { it.text.toString() == "Opened Netflix." }.performClick()
+        }
+        assertEquals(listOf("opened", "opened"), calls) // Not on a question: that needs a yes or a no.
+        assertEquals(listOf("No", "Yes"), names())
     }
 
     @Test fun problemsCanBeTriedAgain() {

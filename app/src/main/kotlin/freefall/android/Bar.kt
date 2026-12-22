@@ -109,6 +109,12 @@ class Bar(private val context: Context, private val settings: Settings, private 
         setPadding(dp(18), dp(7), dp(4), dp(7))
         addView(title, MATCH_PARENT, WRAP_CONTENT)
         addView(detail, MATCH_PARENT, WRAP_CONTENT)
+        // Tapping an answer or a problem starts the next request. Not on a long one, where a finger may be scrolling.
+        val texts = listOf(title, detail)
+        val next = View.OnClickListener {
+            if (mode in listOf(Mode.RESULT, Mode.PROBLEM) && marks.isEmpty() && texts.none { it.canScrollVertically(1) || it.canScrollVertically(-1) }) open()
+        }
+        texts.forEach { it.setOnClickListener(next) }
     }
     private val input = EditText(context).apply {
         look(17f, 700)

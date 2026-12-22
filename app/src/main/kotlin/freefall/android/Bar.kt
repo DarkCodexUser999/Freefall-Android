@@ -270,6 +270,8 @@ class Bar(private val context: Context, private val settings: Settings, private 
         // Only take the keyboard while the user is writing to Freefall, or typing would go here instead of the app.
         typing = focus
         params.flags = if (typing) TYPING_FLAGS else IDLE_FLAGS
+        // Taps by an app do not count as use, so a long task would otherwise be cut short by the screen timeout.
+        if (mode in listOf(Mode.LISTENING, Mode.WORKING, Mode.QUESTION)) params.flags = params.flags or LayoutParams.FLAG_KEEP_SCREEN_ON
         if (!typing) {
             input.clearFocus()
             if (attached) keyboard.hideSoftInputFromWindow(root.windowToken, 0)

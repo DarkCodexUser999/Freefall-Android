@@ -49,8 +49,9 @@ from the controls each app reports and not from fixed positions, so different sc
   match words, so a harmless-looking button can still slip by; the optional second check (`RiskJudge.kt`) covers some.
 - **Check again before acting.** The model takes a second or more to answer, and the screen may change meanwhile. This
   kind of bug is called **time of check to time of use**.
-- **One look per change.** After anything that changes the screen, the rest of the reply is dropped, because it was
-  written for a screen that is gone.
+- **A number is only good for one screen.** After anything that changes the screen, lines with numbers or coordinates are
+  dropped, because they were written for a screen that is gone. Lines that use a name, like `press "Display"`, may go on:
+  the app reads the new screen, looks for that name, and sends it through the safety check as usual.
 - **Doubt means no.** No answer to a question, a broken connection in the second check, an unnamed button: each one stops
   or asks.
 
@@ -73,7 +74,10 @@ A task takes as long as its turns, and each turn is look + think + act. Measured
   mistake, or when the model writes `look`.
 - **Think.** The largest part, and it happens on the model's servers. The app asks for as little reasoning as the model allows,
   and connects while you are still typing.
-- **Fewer turns** beats faster turns. A YouTube search opens the results page directly: no model at all.
+- **Fewer turns** beats faster turns. A YouTube search opens the results page directly: no model at all. For the rest, the
+  model may write ahead: `open "Settings"`, `press "Display"`, `press "Font size"`, `done` in one reply is one turn
+  instead of four. This is called **speculative execution**: guess, check, and fall back to a normal turn when the guess
+  was wrong. A `done` written ahead only counts if the screen changed and no dialog is open.
 
 A busy server (errors 500 to 504) is asked again up to three times, but only while nothing of the reply has arrived. After
 that, commands may already have run, and running them twice could send a message twice.
@@ -81,7 +85,8 @@ that, commands may already have run, and running them twice could send a message
 ## Knowing when you have finished talking
 
 Speech recognizers stop after a short silence that apps cannot reliably change. `Dictation.kt` strings several of their
-sessions together until there have been no new words for two seconds. It knows nothing about Android and is given the time
+sessions together until there have been no new words for two seconds, or less when the words are already a complete short
+command. It knows nothing about Android and is given the time
 as a number, so its tests need no waiting.
 
 ## Words worth knowing

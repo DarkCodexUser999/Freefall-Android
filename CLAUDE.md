@@ -63,3 +63,8 @@ files, keystores or personal details, in any commit. Push every finished version
   button. "Try again" after a problem. A tap elsewhere closes the bar. A dry run lists its steps. The microphone's level shows.
   Fixed while testing: after a power-off and a restart, opening the app did not bring Freefall back.
   Tried on an Android 11 emulator with a stand-in for the model. Not yet on a real phone.
+- 2026-12-22, cloud: 0.5.0. Faster: `press "Name"` lets one reply cross several screens, and `done` may follow the last
+  action directly (5 model turns down to 1 for a four-step Settings task with a scripted model). Talk starts sooner after
+  short commands. Tap an answer to type the next request. Scrolling also works on Freefall's own page.
+  Fixed: just after the service was turned on, Android could hand out an old copy of the screen (`forgetScreen`).
+  Tried on an Android 11 emulator. Not yet known: how often real models use the names, and how well they guess.

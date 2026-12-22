@@ -58,8 +58,8 @@ class Timing {
     var thinking = 0L
     var acting = 0L
 
-    override fun toString() = "%d turns: looking %.1f s, waiting for the model %.1f s, acting %.1f s"
-        .format(Locale.ROOT, turns, looking / 1000.0, thinking / 1000.0, acting / 1000.0)
+    override fun toString() = (if (turns == 1) "1 turn" else "$turns turns") +
+        ": looking %.1f s, waiting for the model %.1f s, acting %.1f s".format(Locale.ROOT, looking / 1000.0, thinking / 1000.0, acting / 1000.0)
 }
 
 /**

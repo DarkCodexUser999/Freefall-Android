@@ -24,10 +24,10 @@ The bar uses symbols, to cover as little of your screen as possible. Long-press 
 | Tick, cross | Yes or no to a question. While it listens, the tick means you are done talking. |
 | Power | Turns Freefall off completely. |
 
-It remembers your last few requests for ten minutes, so "now do the same for Anna" works.
+Tap an answer to type your next request. It remembers your last few requests for ten minutes, so "now do the same for Anna" works.
 
 It waits through short pauses while you talk, and starts when you have been quiet for two seconds, or when you tap the
-tick. It then answers aloud.
+tick. After a short command such as "scroll down" it starts sooner. It then answers aloud.
 
 "Scroll down", "go back", "open Maps" and "search YouTube for cats" need no model. **Dry run** shows the steps and does nothing.
 

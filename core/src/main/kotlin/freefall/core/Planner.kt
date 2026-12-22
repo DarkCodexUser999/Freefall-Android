@@ -196,6 +196,19 @@ class HttpPlanner(
 
         /** How many of [Payloads.efforts] each model has turned down. */
         private val effortIndex = ConcurrentHashMap<String, Int>()
+
+        /** Opens the connection while the user is still typing or talking. Sends no key and nothing about them. */
+        fun warmUp(config: ModelConfig) {
+            try {
+                val connection = URI(config.baseUrl).toURL().openConnection() as HttpURLConnection
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 5000
+                connection.readTimeout = 5000
+                (if (connection.responseCode < 400) connection.inputStream else connection.errorStream)?.use { it.readBytes() }
+            } catch (e: IOException) {
+                // The real request will report it.
+            }
+        }
     }
 }
 

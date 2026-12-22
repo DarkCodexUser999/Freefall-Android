@@ -30,6 +30,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     private var question: Question? = null
     private var replying: Reply? = null
     private val earlier = ArrayDeque<Pair<Long, Exchange>>()
+    private var warmedUp = 0L
     @Volatile private var ownTouchUntil = 0L
 
     private class Question {
@@ -70,6 +71,15 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         voice.close()
         bar.detach()
         return super.onUnbind(intent)
+    }
+
+    /** Connects ahead of time, but only to a model the user has already agreed to use. */
+    override fun opened() {
+        val now = SystemClock.elapsedRealtime()
+        val config = settings.config()
+        if (config.problem() != null || !settings.consented(config.vendor) || now - warmedUp < WARM_MS && warmedUp > 0) return
+        warmedUp = now
+        thread(name = "freefall-connect") { HttpPlanner.warmUp(config) }
     }
 
     override fun submit(text: String, guide: Boolean) {
@@ -120,7 +130,10 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         if (settings.speak && !task.stopped) voice.speak(message)
     }
 
-    override fun talk() = voice.listen()
+    override fun talk() {
+        opened()
+        voice.listen()
+    }
 
     override fun stop() {
         agent?.stop()
@@ -247,6 +260,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         private const val REMEMBER_MS = 10 * 60_000L
         private const val OWN_TOUCH_MS = 400L
         private const val WINDOW_UPDATE_MS = 60L
+        private const val WARM_MS = 60_000L
 
         /** Set while the user has the service turned on. Main thread only. */
         var instance: FreefallService? = null

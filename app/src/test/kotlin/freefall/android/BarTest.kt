@@ -33,6 +33,7 @@ class BarTest {
             override fun submit(text: String, guide: Boolean) { calls += if (guide) "explain $text" else "do $text" }
             override fun reply(text: String) { calls += "reply $text" }
             override fun talk() { calls += "talk" }
+            override fun opened() { calls += "opened" }
             override fun stop() { calls += "stop" }
             override fun answer(yes: Boolean) { calls += "answer $yes" }
             override fun touchedOutside(at: Long) { calls += "outside" }
@@ -60,7 +61,7 @@ class BarTest {
         type("open maps"); tap("Go")
         type("where is wifi"); tap("Explain")
         type("  "); tap("Go")
-        assertEquals(listOf("do open maps", "explain where is wifi"), calls)
+        assertEquals(listOf("opened", "do open maps", "explain where is wifi"), calls)
     }
 
     @Test fun questions() {

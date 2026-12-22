@@ -34,6 +34,9 @@ class Bar(private val context: Context, private val settings: Settings, private 
         /** What the user typed after Freefall asked them something. */
         fun reply(text: String)
         fun talk()
+
+        /** The user is about to ask for something. */
+        fun opened()
         fun stop()
         fun answer(yes: Boolean)
 
@@ -63,7 +66,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
         setTextColor(ACCENT)
         gravity = Gravity.CENTER
         contentDescription = "Open Freefall"
-        setOnClickListener { show(Mode.INPUT) }
+        setOnClickListener { open() }
         setOnTouchListener(Drag())
     }
     private val message = label("", 15f).apply {
@@ -159,7 +162,10 @@ class Bar(private val context: Context, private val settings: Settings, private 
         show(Mode.REPLY, focus = true)
     }
 
-    fun open() = show(Mode.INPUT)
+    fun open() {
+        actions.opened()
+        show(Mode.INPUT)
+    }
 
     /** The end of a task, or something to tell the user: leaves the input in view for the next request. */
     fun result(text: String) {

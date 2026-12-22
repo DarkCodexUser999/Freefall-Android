@@ -202,4 +202,59 @@ class AgentTest {
         Agent(device, host, planner("done \"ok\""), Space.PIXELS, earlier = listOf(Exchange("call Anna", "Done."))).run("and message her too")
         assertTrue(prompts[0].contains("\"call Anna\" -> Done."))
     }
+
+    /** A phone where every tap opens the next of [screens]. */
+    private fun walking(vararg screens: Observation) = object : Device by device {
+        var at = 0
+        override fun observe() = screens[at]
+        override fun perform(command: Command, screen: Observation): String? {
+            performed += command
+            if (at < screens.size - 1) at++
+            return null
+        }
+    }
+
+    private fun page(vararg rows: String, dialog: String? = null) = Observation(
+        100, 1000, null, "Settings", rows.mapIndexed { i, row -> Element(i + 1, "item", row, 0, i * 100, 100, i * 100 + 99, clickable = true) }, dialog,
+    )
+
+    @Test fun oneReplyCanCrossSeveralScreens() {
+        val phone = walking(page("Network, Wi-Fi and data", "Display"), page("Internet", "Hotspot"), page("Wi-Fi on"))
+        val out = Agent(phone, host, planner("press #1\npress \"internet\"\ndone \"Here is Wi-Fi.\"\n"), Space.PIXELS).run("show me the wifi page")
+        assertEquals(Outcome(true, "Here is Wi-Fi."), out)
+        assertEquals(listOf<Command>(Command.PressElement(1), Command.PressElement(1)), performed)
+        assertEquals(1, prompts.size)
+    }
+
+    @Test fun aWrongGuessAboutTheNextScreenTouchesNothing() {
+        val phone = walking(page("Network"), page("Hotspot", "Data", "Data"))
+        Agent(phone, host, planner("press \"Network\"\npress \"Internet\"\ndone", "press \"Data\"\n", "done"), Space.PIXELS).run("show me the wifi page")
+        assertEquals(1, performed.size)
+        assertTrue(prompts[1].contains("nothing on this screen has that name"))
+        assertTrue(prompts[2].contains("2 controls have that name"))
+    }
+
+    @Test fun numbersDoNotCarryOverToAnotherScreen() {
+        val phone = walking(page("Network"), page("Delete everything"), page("x"))
+        Agent(phone, host, planner("press #1\nwait 0\npress #1\n", "done"), Space.PIXELS).run("show me the wifi page")
+        assertEquals(1, performed.size)
+    }
+
+    @Test fun namesOnTheNextScreenAreCheckedForRiskToo() {
+        answer = false
+        val phone = walking(page("Photo"), page("Delete", "Share"), page("Gone"))
+        val out = Agent(phone, host, planner("press \"Photo\"\npress \"Delete\"\ndone"), Space.PIXELS).run("tidy up my photos")
+        assertTrue(out.byUser)
+        assertEquals(1, questions.size)
+        assertEquals(1, performed.size)
+    }
+
+    @Test fun doneTooEarlyIsNotBelieved() {
+        for ((after, why) in listOf(page("Bluetooth") to "changed nothing", page("Allow", dialog = "Turn it on?") to "a dialog is open")) {
+            prompts.clear()
+            val phone = walking(page("Bluetooth"), after)
+            assertEquals(Outcome(true, "ok"), Agent(phone, host, planner("press #1\ndone \"It is on.\"", "done \"ok\""), Space.PIXELS).run("switch bluetooth on"))
+            assertTrue(prompts[1].contains(why))
+        }
+    }
 }

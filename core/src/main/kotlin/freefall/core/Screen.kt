@@ -35,6 +35,20 @@ class Observation(
 ) {
     fun element(id: Int): Element? = elements.firstOrNull { it.id == id }
 
+    /**
+     * The controls called [name]: exactly, or else as the first line of a row, or else as the start of a longer name.
+     * More than one means it is unclear which is meant.
+     */
+    fun named(name: String): List<Element> {
+        val wanted = name.trim()
+        val controls = elements.filter { it.clickable || it.editable }
+        return listOf<(String) -> Boolean>(
+            { it.equals(wanted, true) },
+            { it.startsWith("$wanted,", true) },
+            { it.startsWith("$wanted ", true) },
+        ).firstNotNullOfOrNull { test -> controls.filter { test(it.label.trim()) }.ifEmpty { null } }.orEmpty()
+    }
+
     /** The smallest control under a pixel. */
     fun at(x: Int, y: Int): Element? =
         elements.filter { it.contains(x, y) && (it.clickable || it.editable) }.minByOrNull { it.area }

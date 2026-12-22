@@ -8,6 +8,9 @@ sealed interface Command {
     data class Drag(val x1: Int, val y1: Int, val x2: Int, val y2: Int) : Command
     data class Scroll(val x: Int, val y: Int, val dx: Int, val dy: Int) : Command
     data class PressElement(val id: Int) : Command
+
+    /** Names what to tap instead of numbering it, so the model can write it before it has seen the screen. */
+    data class PressLabel(val label: String) : Command
     data class TypeInto(val id: Int, val text: String) : Command
     data class Type(val text: String) : Command
     data class Press(val key: Key) : Command
@@ -50,13 +53,16 @@ object CommandParser {
         return when (word) {
             "click", "tap" ->
                 if (rest.startsWith("#")) Command.PressElement(element(rest, line))
+                else if (rest.startsWith("\"")) label(rest, line)
                 else ints(rest, 2, line).let { Command.Click(it[0], it[1]) }
             "double" -> ints(rest, 2, line).let { Command.DoubleTap(it[0], it[1]) }
             "long" -> ints(rest, 2, line).let { Command.LongPress(it[0], it[1]) }
             "drag" -> ints(rest, 4, line).let { Command.Drag(it[0], it[1], it[2], it[3]) }
             "scroll" -> ints(rest, 4, line).let { Command.Scroll(it[0], it[1], it[2], it[3]) }
             "press" ->
-                if (rest.startsWith("#")) Command.PressElement(element(rest, line)) else Command.Press(key(rest))
+                if (rest.startsWith("#")) Command.PressElement(element(rest, line))
+                else if (rest.startsWith("\"")) label(rest, line)
+                else Command.Press(key(rest))
             "type" ->
                 if (rest.startsWith("#")) {
                     val id = element(rest.substringBefore(' '), line)
@@ -75,6 +81,9 @@ object CommandParser {
             else -> throw BadCommand("unknown command: ${line.take(60)}")
         }
     }
+
+    private fun label(rest: String, line: String) =
+        Command.PressLabel(quoted(rest, line).trim().ifEmpty { throw BadCommand("press needs a name: ${line.take(60)}") })
 
     private fun point(rest: String, line: String): Command {
         val quote = rest.indexOf('"')

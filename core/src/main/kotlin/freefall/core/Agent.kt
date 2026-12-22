@@ -85,6 +85,7 @@ class Agent(
     private val notes = mutableListOf<String>()
     private val answers = mutableListOf<String>()
     private var pictureWanted = false
+    private var confused = false
     val timing = Timing()
     private val dryRun get() = mode == Mode.DRY_RUN
 
@@ -144,11 +145,12 @@ class Agent(
     /** Most screens are clear from their list of controls. Taking, sending and reading a picture costs time, so only when needed. */
     private fun look(picture: Boolean = false): Observation = timed({ timing.looking += it }) {
         val screen = device.observe()
-        val wanted = picture || pictureWanted || feedback.isNotEmpty() || screen.needsPicture
+        val wanted = picture || pictureWanted || confused || screen.needsPicture
         val jpeg = if (wanted) device.picture() else null
         if (jpeg == null && screen.elements.isEmpty()) throw DeviceException("I can't see this screen.")
         if (jpeg == null && pictureWanted) feedback += "no screenshot is possible on this screen"
         pictureWanted = false
+        confused = false
         if (jpeg == null) screen else screen.with(jpeg)
     }
 
@@ -215,14 +217,22 @@ class Agent(
             timing.thinking += (System.nanoTime() - start) / 1_000_000 - aside
         }
         runner.line(splitter.rest())
-        if (lines.isEmpty()) feedback += "your last reply had no command lines"
+        if (lines.isEmpty()) {
+            feedback += "your last reply had no command lines"
+            confused = true
+        }
         return lines
     }
 
-    private inner class Runner(val screen: Observation, val gate: SafetyGate, val lines: MutableList<String>) {
+    private inner class Runner(var screen: Observation, val gate: SafetyGate, val lines: MutableList<String>) {
         private val said = mutableListOf<String>()
-        var skipRest = false
-            private set
+        private var skipRest = false
+
+        /** An action has run since [screen] was read. */
+        private var stale = false
+
+        /** [screen] is no longer the one the model was shown, so its numbers and coordinates mean nothing now. */
+        private var movedOn = false
 
         fun line(raw: String) {
             checkStopped()
@@ -235,6 +245,10 @@ class Agent(
                 return
             }
             lines += raw.trim()
+            if (movedOn && usesNumbers(command)) {
+                skipRest = true
+                return
+            }
             when (command) {
                 is Command.Say -> {
                     said += command.text
@@ -254,22 +268,70 @@ class Agent(
                 }
                 is Command.Note -> notes += command.text
                 is Command.Done -> {
+                    if (stale && !worked()) return
                     // Some models put the answer in say and only "answered" in done.
                     val message = (said + command.summary).filter { it.isNotBlank() }.distinct().joinToString("\n")
                     throw Finished(Outcome(true, message.ifEmpty { "Done." }))
                 }
                 is Command.Wait -> pause(command.ms)
                 else -> {
-                    val problem = execute(command, raw.trim(), gate, screen)
-                    if (problem != null) fail(raw.trim(), problem)
-                    // The gate judged later lines against a screen that is now gone.
-                    else if (!staysPut(command)) skipRest = true
+                    // The gate must judge this line against the screen it will act on.
+                    if (stale) lookAgain()
+                    val step = if (command is Command.PressLabel) find(command) ?: return else command
+                    val problem = execute(step, raw.trim(), gate, screen)
+                    if (problem != null) {
+                        fail(raw.trim(), problem)
+                    } else if (!staysPut(step)) {
+                        stale = true
+                        movedOn = true
+                    }
                 }
             }
         }
 
+        private fun lookAgain() {
+            screen = timed({ timing.looking += it }) { device.observe() }
+            stale = false
+            checkStopped()
+        }
+
+        /**
+         * "Done" straight after an action was written before its effect could be seen. Believed only if the screen did
+         * change and nothing is asking for an answer. Otherwise the model gets another turn to look for itself.
+         */
+        private fun worked(): Boolean {
+            val old = screen
+            lookAgain()
+            val changed = screen.elements != old.elements || screen.app != old.app
+            if (changed && screen.dialogText == null) return true
+            feedback += if (changed) "not done yet: a dialog is open" else "not sure it is done: the last command changed nothing on screen"
+            skipRest = true
+            return false
+        }
+
+        /** Turns a name into the control that has it on this screen. Not finding it is normal: the model was guessing ahead. */
+        private fun find(command: Command.PressLabel): Command? {
+            val matches = screen.named(command.label)
+            if (matches.size == 1) return Command.PressElement(matches.single().id)
+            if (dryRun) {
+                planned += "Tapping \"${command.label.take(40)}\""
+                return null
+            }
+            feedback += "press \"${command.label.take(60)}\" failed: " +
+                if (matches.isEmpty()) "nothing on this screen has that name" else "${matches.size} controls have that name; use the number"
+            skipRest = true
+            return null
+        }
+
+        private fun usesNumbers(command: Command) = when (command) {
+            is Command.PressElement, is Command.TypeInto, is Command.Click, is Command.DoubleTap, is Command.LongPress,
+            is Command.Drag, is Command.Scroll -> true
+            else -> false
+        }
+
         private fun fail(line: String, why: String) {
             feedback += "${line.take(80)} failed: $why"
+            confused = true
             skipRest = true
         }
     }

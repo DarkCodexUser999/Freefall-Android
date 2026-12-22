@@ -40,6 +40,8 @@ class SafetyGate(private val task: String) {
         is Command.DoubleTap -> tap(screen.at(command.x, command.y), screen)
         is Command.LongPress -> tap(screen.at(command.x, command.y), screen)
         is Command.PressElement -> screen.element(command.id)?.let { tap(it, screen) } ?: unknownElement(command.id)
+        // Always turned into an element first, so that it is judged by what it really lands on.
+        is Command.PressLabel -> Verdict.Deny("nothing on this screen has that name")
         is Command.Drag -> drag(command, screen)
         is Command.TypeInto -> screen.element(command.id)?.let { type(it) } ?: unknownElement(command.id)
         is Command.Type -> type(screen.focused())

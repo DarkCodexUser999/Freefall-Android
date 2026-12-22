@@ -104,6 +104,14 @@ class PlannerTest {
         assertEquals(1, efforts.size)
     }
 
+    @Test fun thinksAsLittleAsTheModelAllows() {
+        statuses += 400
+        serve(200, ok)
+        assertEquals("done", run(Vendor.GEMINI, "picky"))
+        assertEquals("done", run(Vendor.GEMINI, "picky"))
+        assertEquals(listOf("minimal", "none", "none"), efforts)
+    }
+
     @Test fun plainHttpStaysOnThePrivateNetwork() {
         for (ok in listOf("https://a.example/v1", "http://192.168.1.4:11434/v1", "http://127.0.0.1:1/v1", "http://10.0.2.2/v1"))
             assertTrue(ok, Endpoints.allowed(ok))

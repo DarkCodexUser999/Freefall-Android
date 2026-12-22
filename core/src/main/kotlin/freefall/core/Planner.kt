@@ -4,6 +4,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -72,6 +73,9 @@ class HttpPlanner(
     /** Worth another try. */
     private class Temporary(message: String, val waitAtLeast: Long = 0, val now: Boolean = false) : IOException(message)
 
+    /** The server does not know this amount of thinking. */
+    private class OtherEffort : IOException()
+
     override fun stream(system: String, user: String, jpegBase64: String?, onText: (String) -> Unit) {
         var tries = 0
         while (true) {
@@ -81,6 +85,8 @@ class HttpPlanner(
                     started = true
                     onText(it)
                 }
+            } catch (e: OtherEffort) {
+                effortIndex.merge(config.model, 1, Int::plus)
             } catch (e: Temporary) {
                 if (started || cancelled || tries >= retryWaits.size) throw e
                 val wait = if (e.now && tries == 0) 0 else maxOf(retryWaits[tries], e.waitAtLeast)
@@ -115,7 +121,7 @@ class HttpPlanner(
             } else if (config.apiKey.isNotBlank()) {
                 connection.setRequestProperty("Authorization", "Bearer ${config.apiKey}")
             }
-            val body = Payloads.build(config, system, user, jpegBase64).toString().toByteArray()
+            val body = Payloads.build(config, system, user, jpegBase64, effort()).toString().toByteArray()
             connection.setFixedLengthStreamingMode(body.size)
             connection.outputStream.use { it.write(body) }
             if (connection.responseCode != 200) throw failure(connection)
@@ -144,7 +150,7 @@ class HttpPlanner(
         } catch (e: SocketTimeoutException) {
             throw IOException("${config.vendor.title} took too long to answer.")
         } catch (e: IOException) {
-            if (talking || e is Temporary || e is Refused) throw e
+            if (talking || e is Temporary || e is OtherEffort || e is Refused) throw e
             // Often a kept connection that the server had already closed, so the first retry is immediate.
             throw Temporary("I can't reach ${config.vendor.title}. Check the internet connection.", now = true)
         } finally {
@@ -152,6 +158,8 @@ class HttpPlanner(
             if (!clean) connection.disconnect() // Otherwise it stays open: setting up a new one costs a few round trips.
         }
     }
+
+    private fun effort(): String? = Payloads.efforts(config.vendor).getOrNull(effortIndex[config.model] ?: 0)
 
     override fun cancel() {
         cancelled = true
@@ -172,6 +180,7 @@ class HttpPlanner(
         val name = config.vendor.title
         val wait = connection.getHeaderField("Retry-After")?.toLongOrNull()?.times(1000)
         return when {
+            code == 400 && effort() != null && "reasoning" in detail.lowercase() -> OtherEffort()
             code == 401 || code == 403 -> Refused("$name refused the API key.")
             code == 404 -> Refused("$name does not know the model \"${config.model}\".")
             code == 429 && wait != null && wait <= LONGEST_WAIT -> Temporary("$name says you have reached a usage limit.", wait)
@@ -184,6 +193,9 @@ class HttpPlanner(
 
     companion object {
         private const val LONGEST_WAIT = 5000L
+
+        /** How many of [Payloads.efforts] each model has turned down. */
+        private val effortIndex = ConcurrentHashMap<String, Int>()
     }
 }
 
@@ -194,9 +206,16 @@ internal data class StreamEvent(val text: String? = null, val finished: Boolean 
 internal object Payloads {
     private const val MAX_TOKENS = 4000
 
-    fun build(config: ModelConfig, system: String, user: String, jpegBase64: String?): JSONObject =
+    /** How little the model may think, best first. Newer models reject some of these, so there is a next one to try. */
+    fun efforts(vendor: Vendor): List<String> = when (vendor) {
+        Vendor.GEMINI -> listOf("minimal", "none")
+        Vendor.OPENAI -> listOf("low")
+        else -> emptyList()
+    }
+
+    fun build(config: ModelConfig, system: String, user: String, jpegBase64: String?, effort: String?): JSONObject =
         if (config.vendor == Vendor.ANTHROPIC) anthropic(config, system, user, jpegBase64)
-        else chat(config, system, user, jpegBase64)
+        else chat(config, system, user, jpegBase64, effort)
 
     private fun anthropic(config: ModelConfig, system: String, user: String, jpegBase64: String?): JSONObject {
         val content = JSONArray()
@@ -213,7 +232,7 @@ internal object Payloads {
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
     }
 
-    private fun chat(config: ModelConfig, system: String, user: String, jpegBase64: String?): JSONObject {
+    private fun chat(config: ModelConfig, system: String, user: String, jpegBase64: String?, effort: String?): JSONObject {
         val content = JSONArray()
         if (jpegBase64 != null) {
             val url = JSONObject().put("url", "data:image/jpeg;base64,$jpegBase64")
@@ -229,6 +248,7 @@ internal object Payloads {
             .put("messages", messages)
             // OpenAI's reasoning models refuse max_tokens; the compatible servers may not know the new name.
             .put(if (config.vendor == Vendor.OPENAI) "max_completion_tokens" else "max_tokens", MAX_TOKENS)
+            .apply { if (effort != null) put("reasoning_effort", effort) }
     }
 
     fun read(data: String, anthropic: Boolean): StreamEvent {

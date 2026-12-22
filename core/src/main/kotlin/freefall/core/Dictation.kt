@@ -2,7 +2,8 @@ package freefall.core
 
 /**
  * Decides when the user has finished talking. Speech recognizers give up after a short silence, so this strings
- * several of their sessions together until nobody has said anything for [pause] milliseconds.
+ * several of their sessions together until nobody has said anything for [pause] milliseconds, or less when what they said
+ * is already a complete short command.
  */
 class Dictation(private val start: Long, private val pause: Long = 2000, private val patience: Long = 8000) {
     private val parts = mutableListOf<String>()
@@ -39,6 +40,13 @@ class Dictation(private val start: Long, private val pause: Long = 2000, private
     fun remaining(now: Long): Long = when {
         voiceWithoutWords -> pause
         text.isEmpty() -> start + patience - now
-        else -> lastWords + pause - now
+        else -> lastWords + wait() - now
+    }
+
+    /** Nothing sensible follows "scroll down". "Open YouTube" may still turn into "open YouTube and search". */
+    private fun wait(): Long = when (Instant.match(text, 1, 1)) {
+        null -> pause
+        is Command.Open -> pause * 7 / 10
+        else -> pause * 4 / 10
     }
 }

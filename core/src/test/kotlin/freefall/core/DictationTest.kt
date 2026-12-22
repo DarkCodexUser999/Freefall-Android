@@ -9,8 +9,8 @@ class DictationTest {
         val d = Dictation(start = 0)
         d.words("open YouTube", 1000)
         d.sessionEnded("Open YouTube", 1800) // The recognizer gave up after 0.8 s of silence.
-        assertEquals(1200, d.remaining(1800))
-        d.words("and search", 2500)
+        assertEquals(600, d.remaining(1800)) // Shorter than usual: this could be all of it.
+        d.words("and search", 2300)
         assertEquals("Open YouTube and search", d.text)
         d.sessionEnded("and search for cats", 4600)
         assertTrue(d.remaining(4600) <= 0)
@@ -29,7 +29,7 @@ class DictationTest {
         d.voice()
         assertTrue(d.remaining(60_000) > 0)
         d.sessionEnded("go home", 9000)
-        assertEquals(2000, d.remaining(9000))
+        assertEquals(800, d.remaining(9000))
     }
 
     @Test fun wordsAreKeptWhenASessionFails() {
@@ -44,6 +44,14 @@ class DictationTest {
         d.words("go home", 1000)
         d.sessionEnded("go home", 2000)
         d.voice()
-        assertEquals(0, d.remaining(3000))
+        assertTrue(d.remaining(3000) <= 0)
+    }
+
+    @Test fun shortCommandsStartSooner() {
+        fun pauseAfter(words: String) = Dictation(start = 0).apply { words(words, 1000) }.remaining(1000)
+        assertEquals(800, pauseAfter("scroll down"))
+        assertEquals(1400, pauseAfter("open Netflix"))
+        assertEquals(2000, pauseAfter("open YouTube and"))
+        assertEquals(2000, pauseAfter("tell Anna I will be late"))
     }
 }

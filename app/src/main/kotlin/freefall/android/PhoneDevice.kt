@@ -91,7 +91,8 @@ class PhoneDevice(
 
     override fun perform(command: Command, screen: Observation): String? {
         checkUnlocked()
-        if (tree?.packageName == service.packageName && command !is Command.Open && command !is Command.Press) {
+        val harmless = command is Command.Open || command is Command.Press || command is Command.Scroll
+        if (tree?.packageName == service.packageName && !harmless) {
             return "this is the Freefall app itself; open another app"
         }
         // After typing in the same turn, compare with the screen as it is now, not as it was before the typing.

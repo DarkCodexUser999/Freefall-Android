@@ -45,6 +45,12 @@ class PhoneDevice(
         fun before(x: Float, y: Float)
         fun after()
 
+        /**
+         * Android keeps a copy of the controls it has already handed out, and that copy can lag behind the screen, above
+         * all just after the service was turned on. This makes the next look ask the app itself.
+         */
+        fun forgetScreen()
+
         /** Guide mode: show the user a place on the screen. */
         fun mark(x: Float, y: Float, label: String)
     }
@@ -279,10 +285,17 @@ class PhoneDevice(
         val old = before
         before = null
         val start = SystemClock.uptimeMillis()
+        gestures.forgetScreen()
         var last = reader.read(screen)
+        var forgot = start
         var stillSince = SystemClock.uptimeMillis()
         while (true) {
             Thread.sleep(LOOK_EVERY_MS)
+            // Nothing happened, or so it seems.
+            if (old != null && last.sameAs(old) && SystemClock.uptimeMillis() - forgot > FORGET_MS) {
+                gestures.forgetScreen()
+                forgot = SystemClock.uptimeMillis()
+            }
             val next = reader.read(screen)
             val now = SystemClock.uptimeMillis()
             if (!next.sameAs(last)) stillSince = now
@@ -344,6 +357,7 @@ class PhoneDevice(
     private companion object {
         const val MAX_SIDE = 1024
         const val LOOK_EVERY_MS = 40L
+        const val FORGET_MS = 150L
         const val STILL_MS = 120L
         const val NEW_APP_MS = 250L
         const val NO_REACTION_MS = 500L

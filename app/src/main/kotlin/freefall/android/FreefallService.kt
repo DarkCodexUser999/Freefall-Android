@@ -105,11 +105,13 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         }
     }
 
+    private fun askForWindows() = ask(
+        events = AccessibilityEvent.TYPE_WINDOWS_CHANGED or AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+        flags = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS,
+    )
+
     private fun wake() {
-        ask(
-            events = AccessibilityEvent.TYPE_WINDOWS_CHANGED or AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
-            flags = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS,
-        )
+        askForWindows()
         awake = !locked()
         registerReceiver(screen, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -355,6 +357,12 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         override fun after() {
             ownTouchUntil = SystemClock.uptimeMillis() + OWN_TOUCH_MS
             onMain { bar.passThrough(false) }
+        }
+
+        override fun forgetScreen() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) clearCache()
+            // Asking again, even for the same, also drops the copy. On the main thread, so never after a power-off.
+            else onMain { if (!settings.off) askForWindows() }
         }
 
         override fun mark(x: Float, y: Float, label: String) = onMain { bar.mark(x, y, label) }

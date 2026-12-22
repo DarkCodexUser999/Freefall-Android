@@ -311,7 +311,14 @@ class Agent(
 
         /** Turns a name into the control that has it on this screen. Not finding it is normal: the model was guessing ahead. */
         private fun find(command: Command.PressLabel): Command? {
-            val matches = screen.named(command.label)
+            var matches = screen.named(command.label)
+            // Part of the page may still be loading. Waiting a moment is quicker than another turn.
+            for (i in 1..PATIENCE) {
+                if (matches.isNotEmpty() || !movedOn) break
+                pause(PATIENCE_MS)
+                lookAgain()
+                matches = screen.named(command.label)
+            }
             if (matches.size == 1) return Command.PressElement(matches.single().id)
             if (dryRun) {
                 planned += "Tapping \"${command.label.take(40)}\""
@@ -386,6 +393,9 @@ class Agent(
     private class Finished(val outcome: Outcome) : RuntimeException(null, null, false, false)
 
     companion object {
+        private const val PATIENCE = 3
+        private const val PATIENCE_MS = 200L
+
         private fun finished(command: Command) = when (command) {
             is Command.Open -> Links.parse(command.target)?.let(Links::searchWords)?.let { "Here are the results for $it." }
                 ?: "Opened ${command.target.replaceFirstChar(Char::uppercase)}."

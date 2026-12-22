@@ -257,4 +257,13 @@ class AgentTest {
             assertTrue(prompts[1].contains(why))
         }
     }
+
+    @Test fun aSlowPageGetsAMoment() {
+        val phone = object : Device by device {
+            var looks = 0
+            override fun observe() = if (performed.isEmpty()) page("Network") else if (looks++ < 2) page("Loading") else page("Internet")
+        }
+        Agent(phone, host, planner("press \"Network\"\npress \"Internet\"\n", "done"), Space.PIXELS).run("show me the wifi page")
+        assertEquals(2, performed.size)
+    }
 }

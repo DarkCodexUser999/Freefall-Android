@@ -38,7 +38,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         @Volatile var yes = false
     }
 
-    private class Reply {
+    private class Reply(val question: String) {
         val given = CountDownLatch(1)
         @Volatile var text: String? = null
     }
@@ -135,6 +135,8 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         voice.listen()
     }
 
+    override fun doneTalking() = voice.done()
+
     override fun stop() {
         agent?.stop()
         answer(false)
@@ -164,11 +166,11 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         stop()
     }
 
-    override fun hearing(partial: String) = bar.working(partial.ifBlank { "Listening…" })
+    override fun hearing(partial: String) = bar.listening(partial.ifBlank { replying?.question ?: "Listening…" })
 
     override fun heard(text: String) = if (replying != null) reply(text) else submit(text, guide = false)
 
-    override fun failed(reason: String) = if (replying != null) bar.askForReply(reason) else bar.result(reason)
+    override fun failed(reason: String) = if (replying != null) bar.askForReply("${replying?.question}\n$reason") else bar.result(reason)
 
     override fun reply(text: String) {
         replying?.let {
@@ -210,7 +212,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         }
 
         override fun ask(question: String): String? {
-            val waiting = Reply()
+            val waiting = Reply(question)
             main.post {
                 if (agent == null || agent?.stopped == true) {
                     waiting.given.countDown()

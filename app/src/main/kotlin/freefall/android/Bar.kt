@@ -35,6 +35,9 @@ class Bar(private val context: Context, private val settings: Settings, private 
         fun reply(text: String)
         fun talk()
 
+        /** The user has finished talking. */
+        fun doneTalking()
+
         /** The user is about to ask for something. */
         fun opened()
         fun stop()
@@ -44,7 +47,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
         fun touchedOutside(at: Long)
     }
 
-    private enum class Mode { BUTTON, INPUT, REPLY, WORKING, QUESTION }
+    private enum class Mode { BUTTON, INPUT, REPLY, LISTENING, WORKING, QUESTION }
 
     private val windows = context.getSystemService(WindowManager::class.java)
     private val density = context.resources.displayMetrics.density
@@ -90,13 +93,14 @@ class Bar(private val context: Context, private val settings: Settings, private 
     private val inputRow = row(action("Close") { close() }, action("Talk") { actions.talk() },
         action("Explain") { send(guide = true) }, action("Go", ACCENT) { send() })
     private val replyRow = row(action("Stop") { actions.stop() }, action("Talk") { actions.talk() }, action("Send", ACCENT) { send() })
+    private val listeningRow = row(action("Cancel") { actions.stop() }, action("Done", ACCENT) { actions.doneTalking() })
     private val workingRow = row(action("Stop", ACCENT) { actions.stop() })
     private val questionRow = row(action("No") { actions.answer(false) }, action("Yes", ACCENT) { actions.answer(true) })
 
     private val card = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(14), dp(10), dp(14), dp(8))
-        listOf(message, input, inputRow, replyRow, workingRow, questionRow).forEach { addView(it, MATCH_PARENT, WRAP_CONTENT) }
+        listOf(message, input, inputRow, replyRow, listeningRow, workingRow, questionRow).forEach { addView(it, MATCH_PARENT, WRAP_CONTENT) }
     }
     private val root = LinearLayout(context).apply {
         background = GradientDrawable().apply { setColor(0xF2141821.toInt()); cornerRadius = dp(22).toFloat() }
@@ -144,6 +148,11 @@ class Bar(private val context: Context, private val settings: Settings, private 
         clearMarks()
         windows.removeView(root)
         windows.removeView(dot)
+    }
+
+    fun listening(text: String) {
+        message.text = text
+        show(Mode.LISTENING)
     }
 
     fun working(text: String) {
@@ -251,6 +260,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
         input.hint = if (mode == Mode.REPLY) "Your answer" else "What should I do?"
         replyRow.visible(mode == Mode.REPLY)
         inputRow.visible(mode == Mode.INPUT)
+        listeningRow.visible(mode == Mode.LISTENING)
         workingRow.visible(mode == Mode.WORKING)
         questionRow.visible(mode == Mode.QUESTION)
         message.maxLines = if (mode == Mode.WORKING) 2 else 12 // Cover as little of the app as possible.

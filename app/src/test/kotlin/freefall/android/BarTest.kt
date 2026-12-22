@@ -33,6 +33,7 @@ class BarTest {
             override fun submit(text: String, guide: Boolean) { calls += if (guide) "explain $text" else "do $text" }
             override fun reply(text: String) { calls += "reply $text" }
             override fun talk() { calls += "talk" }
+            override fun doneTalking() { calls += "done talking" }
             override fun opened() { calls += "opened" }
             override fun stop() { calls += "stop" }
             override fun answer(yes: Boolean) { calls += "answer $yes" }
@@ -73,6 +74,14 @@ class BarTest {
         assertTrue(takesKeyboard())
         type("the blue one"); tap("Send")
         assertEquals(listOf("answer true", "reply the blue one"), calls)
+    }
+
+    @Test fun listeningHasADoneButton() {
+        bar.listening("open maps")
+        assertEquals(listOf("open maps", "Cancel", "Done"), visibleTexts())
+        assertFalse(takesKeyboard())
+        tap("Done")
+        assertEquals(listOf("done talking"), calls)
     }
 
     @Test fun aResultGivesTheKeyboardBack() {

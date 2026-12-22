@@ -80,6 +80,7 @@ class Agent(
 
     private val ran = mutableListOf<String>()
     private val feedback = mutableListOf<String>()
+    private val planned = mutableListOf<String>()
     private val notes = mutableListOf<String>()
     private val answers = mutableListOf<String>()
     private var pictureWanted = false
@@ -92,7 +93,14 @@ class Agent(
         judge?.cancel()
     }
 
-    fun run(task: String): Outcome = try {
+    fun run(task: String): Outcome {
+        val outcome = attempt(task)
+        if (planned.isEmpty()) return outcome
+        val steps = planned.mapIndexed { i, step -> "${i + 1}. $step" }.joinToString("\n")
+        return outcome.copy(message = "Dry run. I would do this:\n$steps\n${outcome.message}")
+    }
+
+    private fun attempt(task: String): Outcome = try {
         work(task)
     } catch (e: Finished) {
         e.outcome
@@ -106,7 +114,7 @@ class Agent(
         val glance = timed({ timing.looking += it }) { device.glance() }
         Instant.match(task, glance.width, glance.height)?.let { command ->
             val problem = execute(command, describe(command), gate, glance)
-            if (problem == null) return Outcome(true, if (dryRun) "Dry run: ${describe(command)}" else finished(command))
+            if (problem == null) return Outcome(true, if (dryRun) "I touched nothing." else finished(command))
             // The model may know better, for example when the app has another name.
             if (planner == null) return Outcome(false, problem)
             feedback += "${describe(command)} failed: $problem"
@@ -280,6 +288,7 @@ class Agent(
         checkStopped()
         host.status((if (dryRun) "Would do: " else "") + describe(command, screen))
         val problem = if (dryRun) null else timed({ timing.acting += it }) { device.perform(command, screen) }
+        if (dryRun) planned += describe(command, screen)
         if (problem == null) {
             gate.ran(command, screen)
             ran += if (dryRun) "$line (dry run, not executed)" else line

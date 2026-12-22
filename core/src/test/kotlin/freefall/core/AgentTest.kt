@@ -75,7 +75,7 @@ class AgentTest {
 
     @Test fun dryRunTouchesNothing() {
         val out = agent(planner("press #1\ndone \"planned\""), mode = Mode.DRY_RUN).run("write to Anna for me")
-        assertTrue(out.finished)
+        assertEquals(Outcome(true, "Dry run. I would do this:\n1. Tapping \"Send\"\nplanned"), out)
         assertTrue(performed.isEmpty() && questions.isEmpty())
     }
 

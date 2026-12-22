@@ -28,6 +28,7 @@ class VoiceTest {
     private val events = mutableListOf<String>()
     private val voice = Voice(context, object : Voice.Events {
         override fun hearing(partial: String) = Unit
+        override fun loudness(decibels: Float) = Unit
         override fun heard(text: String) { events += "heard $text" }
         override fun failed(reason: String) { events += "failed $reason" }
     })

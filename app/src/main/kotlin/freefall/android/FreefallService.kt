@@ -220,6 +220,8 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
 
     override fun hearing(partial: String) = bar.listening(partial.ifBlank { replying?.question ?: "Listening…" })
 
+    override fun loudness(decibels: Float) = bar.hear(decibels)
+
     override fun heard(text: String) = if (replying != null) reply(text) else start(text, guide = false, spoken = true)
 
     override fun failed(reason: String) = if (replying != null) bar.askForReply("${replying?.question}\n$reason") else bar.result(reason)

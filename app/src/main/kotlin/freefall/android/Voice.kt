@@ -17,6 +17,7 @@ import freefall.core.Dictation
 class Voice(private val context: Context, private val events: Events) {
     interface Events {
         fun hearing(partial: String)
+        fun loudness(decibels: Float)
         fun heard(text: String)
         fun failed(reason: String)
     }
@@ -217,7 +218,10 @@ class Voice(private val context: Context, private val events: Events) {
             results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.takeIf { it.isNotBlank() }
 
         override fun onReadyForSpeech(params: Bundle?) = Unit
-        override fun onRmsChanged(rmsdB: Float) = Unit
+        override fun onRmsChanged(rmsdB: Float) {
+            if (!old) events.loudness(rmsdB)
+        }
+
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEndOfSpeech() = Unit
         override fun onEvent(eventType: Int, params: Bundle?) = Unit

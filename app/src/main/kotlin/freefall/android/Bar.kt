@@ -91,6 +91,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
         addView(Ring(context), MATCH_PARENT, MATCH_PARENT)
         tap("Stop") { actions.stop() }
     }
+    private val wave = Wave(context)
     private val question = text(17f, 700).apply { setPadding(dp(18), dp(10), dp(18), 0) }
     private val title = text(17f, 700).apply {
         maxLines = 5
@@ -143,6 +144,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
         minimumHeight = dp(48)
         addView(mark, dp(48), dp(48))
         addView(stop, dp(48), dp(48))
+        addView(wave, LinearLayout.LayoutParams(dp(32), dp(26)).apply { marginStart = dp(18) })
         addView(words, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         listOf(eye, cross, main).forEach { addView(it, dp(44), dp(48)) }
@@ -248,6 +250,8 @@ class Bar(private val context: Context, private val settings: Settings, private 
         say(heard.split(' ').let { if (it.size > 3) "… " + it.takeLast(3).joinToString(" ") else heard })
         show(Mode.LISTENING)
     }
+
+    fun hear(decibels: Float) = wave.hear(decibels)
 
     fun working(step: String) {
         stop.describe("Stop. $step")
@@ -382,6 +386,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
 
         mark.visible(mode == Mode.RESTING)
         stop.visible(mode == Mode.WORKING)
+        wave.visible(mode == Mode.LISTENING)
         question.visible(mode == Mode.REPLY)
         input.visible(mode == Mode.OPEN || mode == Mode.REPLY)
         input.hint = if (mode == Mode.REPLY) "Your answer" else "Ask me"

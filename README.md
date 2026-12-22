@@ -11,23 +11,41 @@ Python brain do not run on a phone. It is not affiliated with Freefall or OpenAI
    **App info > menu > Allow restricted settings**.
 3. Pick a model and paste an API key: OpenAI, OpenRouter, Anthropic, Google Gemini, or your own
    OpenAI-compatible server (Ollama, LM Studio).
-4. Tap the floating button and type, or tap **Talk**.
+4. Tap the floating button and type, or tap the microphone.
 
-**Go** does the task. **Explain** shows you how instead: it answers and marks things on screen, and touches nothing.
+The bar uses symbols, to cover as little of your screen as possible. Long-press one to read its name.
+
+| Symbol | What it does |
+|---|---|
+| Arrow | Does the task. |
+| Eye | Shows you how instead: it answers and marks things on screen, and touches nothing. |
+| Microphone | Listens. |
+| Square in a turning ring | Freefall is working. Tap to stop it. |
+| Tick, cross | Yes or no to a question. While it listens, the tick means you are done talking. |
+| Power | Turns Freefall off completely. |
+
 It remembers your last few requests for ten minutes, so "now do the same for Anna" works.
 
-**Talk** waits through short pauses and starts when you have been quiet for two seconds, or when you tap **Done**. It then
-answers aloud.
+It waits through short pauses while you talk, and starts when you have been quiet for two seconds, or when you tap the
+tick. It then answers aloud.
 
 "Scroll down", "go back", "open Maps" and "search YouTube for cats" need no model. **Dry run** shows the steps and does nothing.
+
+## Turn it off
+
+The power symbol stops everything: Freefall no longer sees the screen, takes no screenshots, never listens, and uses no
+battery for work in the background. It stays off, also after a restart of the phone, until you open the app again.
+Android still lists Freefall as on under Accessibility. That is on purpose: an app cannot switch that permission back on
+by itself, so you would have to go through Android's settings each time. To take the permission away too, turn Freefall
+off in that list.
 
 ## Safety
 
 - It asks before taps that look like sending, deleting, paying or signing in, before pressing Enter outside a
   search field, and when it cannot tell what it would tap. The check matches words in button names, so a risky
-  button with an unusual name can get through: watch it work. **Second check** in settings also asks the model about each tap.
+  button with an unusual name can get through: watch it work. **Check twice** in the app also asks the model about each tap.
 - It never types into password fields, and blacks them out of screenshots.
-- Touching the screen stops it. So does **Stop**. Turning the screen off stops it too, and hides
+- Touching the screen stops it. So does the square. Turning the screen off stops it too, and hides
   the button until you unlock the phone.
 - During a task, the text on screen, your request and sometimes a screenshot go to the model you chose, and nowhere else.
   Opening the bar connects to that service ahead of time, without sending anything about you.

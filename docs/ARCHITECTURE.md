@@ -54,6 +54,16 @@ from the controls each app reports and not from fixed positions, so different sc
 - **Doubt means no.** No answer to a question, a broken connection in the second check, an unnamed button: each one stops
   or asks.
 
+## The power button
+
+Freefall runs as a service that Android keeps alive. It could end itself with `disableSelf()`, but only the user can
+switch such a service on again, by hand, in Android's settings. So `powerOff()` in `FreefallService.kt` leaves the service
+in place and takes everything away from it: it tells Android to send no events and share no windows, removes the bar, and
+lets go of the microphone and the voice. A process nobody wakes uses no processor time. The choice is saved, so it holds
+after a restart, and opening the app calls `powerOn()`.
+
+What the service gets otherwise is little: only that a window came or went. It never receives what you type.
+
 ## Where the time goes
 
 A task takes as long as its turns, and each turn is look + think + act. Measured on the setup screen after every task.

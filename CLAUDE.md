@@ -32,6 +32,10 @@ Unix permissions, such as exFAT, use `sh gradlew ...`.
 - Own API key rather than ChatGPT sign-in, so any model works.
 - Android 11 or later: the first version with accessibility screenshots.
 - No wake word: it would keep the microphone on and use battery. Quick Settings tile and floating button instead.
+- Power-off keeps the accessibility permission but gives up all events and windows, because an app cannot switch its own
+  service on again. Always state the events and flags in full: Android remembers the last ones, also after a restart.
+- The bar is a small black pill with symbols and no words, to cover as little as possible. Freefall's mascot is only on the
+  resting button.
 - Left out of the original: always-on Live voice (a streaming connection per model vendor, and constant microphone and
   screen upload on a battery) and the MCP server (it lets desktop agents drive the app; no use on a phone yet).
 
@@ -55,3 +59,7 @@ files, keystores or personal details, in any commit. Push every finished version
   Busy servers (503) are asked again. Talk waits through pauses and has a Done button; spoken requests get spoken
   replies, and a question can be answered by voice. The bar and any task go away with the screen.
   Tried on an Android 11 emulator, voice only in tests. Not yet tried: any of this on a real phone or with a real model.
+- 2026-12-22, cloud: 0.4.0. New look: small black bar with symbols, new setup screen, icon and font (Figtree). Power-off
+  button. "Try again" after a problem. A tap elsewhere closes the bar. A dry run lists its steps. The microphone's level shows.
+  Fixed while testing: after a power-off and a restart, opening the app did not bring Freefall back.
+  Tried on an Android 11 emulator with a stand-in for the model. Not yet on a real phone.

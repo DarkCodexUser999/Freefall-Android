@@ -30,6 +30,9 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     private var question: Question? = null
     private var replying: Reply? = null
     private val earlier = ArrayDeque<Pair<Long, Exchange>>()
+    private var spokenTask = false
+    private var aloud = false
+    private val said = mutableSetOf<String>()
     private var warmedUp = 0L
     @Volatile private var ownTouchUntil = 0L
 
@@ -82,8 +85,13 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         thread(name = "freefall-connect") { HttpPlanner.warmUp(config) }
     }
 
-    override fun submit(text: String, guide: Boolean) {
+    override fun submit(text: String, guide: Boolean) = start(text, guide, spoken = false)
+
+    private fun start(text: String, guide: Boolean, spoken: Boolean) {
         if (agent != null) return
+        spokenTask = spoken
+        aloud = spoken || settings.speak
+        said.clear()
         bar.clearMarks()
         voice.quiet()
         val config = settings.config()
@@ -127,7 +135,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         earlier.addLast(SystemClock.elapsedRealtime() to Exchange(request, message))
         if (task.timing.turns > 0) settings.lastTiming = task.timing.toString()
         bar.result(message)
-        if (settings.speak && !task.stopped) voice.speak(message)
+        if (aloud && !task.stopped) voice.speak(message.lines().filter { it !in said }.joinToString("\n"))
     }
 
     override fun talk() {
@@ -168,7 +176,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
 
     override fun hearing(partial: String) = bar.listening(partial.ifBlank { replying?.question ?: "Listening…" })
 
-    override fun heard(text: String) = if (replying != null) reply(text) else submit(text, guide = false)
+    override fun heard(text: String) = if (replying != null) reply(text) else start(text, guide = false, spoken = true)
 
     override fun failed(reason: String) = if (replying != null) bar.askForReply("${replying?.question}\n$reason") else bar.result(reason)
 
@@ -190,7 +198,8 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
             main.post {
                 if (agent == null) return@post
                 bar.working(text)
-                if (settings.speak) voice.speak(text)
+                said += text.lines()
+                if (aloud) voice.speak(text)
             }
         }
 
@@ -202,6 +211,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
                 } else {
                     this@FreefallService.question = asked
                     bar.ask(question)
+                    if (aloud) voice.speak(question)
                 }
             }
             asked.answered.await(CONFIRM_SECONDS, TimeUnit.SECONDS)
@@ -219,7 +229,10 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
                 } else {
                     replying = waiting
                     bar.askForReply(question)
-                    if (settings.speak) voice.speak(question)
+                    if (aloud) voice.speak(question) {
+                        // A conversation: someone who asked by voice can answer by voice.
+                        if (spokenTask && replying === waiting) voice.listen()
+                    }
                 }
             }
             waiting.given.await(REPLY_SECONDS, TimeUnit.SECONDS)

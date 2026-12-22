@@ -25,6 +25,7 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("dry_run", false)
         set(value) = prefs.edit().putBoolean("dry_run", value).apply()
 
+    /** Also when the request was typed. Replies to a spoken request are always read aloud. */
     var speak: Boolean
         get() = prefs.getBoolean("speak", false)
         set(value) = prefs.edit().putBoolean("speak", value).apply()

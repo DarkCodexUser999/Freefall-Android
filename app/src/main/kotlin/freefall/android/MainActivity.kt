@@ -81,7 +81,7 @@ class MainActivity : Activity() {
         add(text("3. How it behaves", 19f), 28)
         add(toggle("Dry run: show the steps but do nothing", settings.dryRun) { settings.dryRun = it })
         add(toggle("Second check: ask the model about each tap first (slower, safer)", settings.secondCheck) { settings.secondCheck = it })
-        add(toggle("Read replies aloud", settings.speak) { settings.speak = it })
+        add(toggle("Read every reply aloud (replies to Talk always are)", settings.speak) { settings.speak = it })
         add(toggle("Show the floating button", settings.showButton) {
             settings.showButton = it
             FreefallService.instance?.refreshButton()

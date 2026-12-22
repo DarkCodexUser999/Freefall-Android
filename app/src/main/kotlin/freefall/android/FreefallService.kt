@@ -80,7 +80,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         // Instant commands work without a model, so a missing one is only reported when a task needs it.
         val problem = config.problem()
             ?: if (settings.consented(config.vendor)) null else "Open Freefall and agree to what is sent to ${config.vendor.title} first."
-        val planner = if (problem == null) HttpPlanner(config) else null
+        val planner = if (problem == null) HttpPlanner(config, onRetry = host::status) else null
         val mode = when {
             guide -> Mode.GUIDE
             settings.dryRun -> Mode.DRY_RUN

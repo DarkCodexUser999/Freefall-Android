@@ -17,13 +17,19 @@ class PlannerTest {
     private var headers = mapOf<String, String>()
     private var body = JSONObject()
 
+    private val statuses = ArrayDeque<Int>()
+    private val efforts = mutableListOf<String>()
+    private val notices = mutableListOf<String>()
+
     private fun serve(status: Int, reply: String) {
         server.createContext("/") { x ->
+            val code = statuses.removeFirstOrNull() ?: status
             path = x.requestURI.path
             headers = x.requestHeaders.entries.associate { it.key.lowercase() to it.value.first() }
             body = JSONObject(x.requestBody.bufferedReader().readText())
-            val bytes = reply.toByteArray()
-            x.sendResponseHeaders(status, bytes.size.toLong())
+            efforts += body.optString("reasoning_effort")
+            val bytes = (if (code == status) reply else """{"error":{"message":"Invalid reasoning_effort"}}""").toByteArray()
+            x.sendResponseHeaders(code, bytes.size.toLong())
             x.responseBody.use { it.write(bytes) }
         }
         server.start()
@@ -31,9 +37,9 @@ class PlannerTest {
 
     @After fun close() = server.stop(0)
 
-    private fun run(vendor: Vendor): String {
+    private fun run(vendor: Vendor, model: String = "m"): String {
         val out = StringBuilder()
-        HttpPlanner(ModelConfig(vendor, "m", "key1", "http://127.0.0.1:${server.address.port}/v1"))
+        HttpPlanner(ModelConfig(vendor, model, "key1", "http://127.0.0.1:${server.address.port}/v1"), listOf(1, 1, 1)) { notices += it }
             .stream("sys", "hello", "aW1n") { out.append(it) }
         return out.toString()
     }
@@ -74,6 +80,28 @@ class PlannerTest {
         serve(500, """{"error":{"message":"bad key1 here"}}""")
         val e = assertThrows(IOException::class.java) { run(Vendor.OPENROUTER) }
         assertFalse(e.message!!.contains("key1"))
+    }
+
+    private val ok = "data: {\"choices\":[{\"delta\":{\"content\":\"done\"},\"finish_reason\":\"stop\"}]}\ndata: [DONE]\n"
+
+    @Test fun aBusyServerIsTriedAgain() {
+        statuses += listOf(503, 500, 503)
+        serve(200, ok)
+        assertEquals("done", run(Vendor.OPENROUTER))
+        assertEquals(3, notices.size)
+    }
+
+    @Test fun aServerThatStaysBusyIsReported() {
+        serve(503, "{}")
+        val e = assertThrows(IOException::class.java) { run(Vendor.GEMINI) }
+        assertEquals("Google Gemini is too busy right now (error 503). Try again in a minute.", e.message)
+        assertEquals(4, efforts.size)
+    }
+
+    @Test fun aWrongKeyIsNotTriedAgain() {
+        serve(401, "{}")
+        assertThrows(IOException::class.java) { run(Vendor.GEMINI) }
+        assertEquals(1, efforts.size)
     }
 
     @Test fun plainHttpStaysOnThePrivateNetwork() {

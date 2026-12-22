@@ -2,6 +2,7 @@ package freefall.core
 
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URI
 import org.json.JSONArray
 import org.json.JSONObject
@@ -56,14 +57,49 @@ interface Planner {
     fun cancel()
 }
 
-class HttpPlanner(private val config: ModelConfig) : Planner {
+/**
+ * Talks to the model over HTTP. A busy server or a dropped connection is tried again, but only while nothing of the
+ * reply has arrived: after that, commands may already have run. [onRetry] hears why, in words for the user.
+ */
+class HttpPlanner(
+    private val config: ModelConfig,
+    private val retryWaits: List<Long> = listOf(500, 1500, 3000),
+    private val onRetry: (String) -> Unit = {},
+) : Planner {
     @Volatile private var open: HttpURLConnection? = null
+    @Volatile private var cancelled = false
+
+    /** Worth another try. */
+    private class Temporary(message: String, val waitAtLeast: Long = 0, val now: Boolean = false) : IOException(message)
 
     override fun stream(system: String, user: String, jpegBase64: String?, onText: (String) -> Unit) {
+        var tries = 0
+        while (true) {
+            var started = false
+            try {
+                return once(system, user, jpegBase64) {
+                    started = true
+                    onText(it)
+                }
+            } catch (e: Temporary) {
+                if (started || cancelled || tries >= retryWaits.size) throw e
+                val wait = if (e.now && tries == 0) 0 else maxOf(retryWaits[tries], e.waitAtLeast)
+                if (wait > 0) onRetry("${config.vendor.title} is busy. Trying again…")
+                tries++
+                val end = System.nanoTime() + wait * 1_000_000
+                while (System.nanoTime() < end && !cancelled) Thread.sleep(50)
+                if (cancelled) throw e
+            }
+        }
+    }
+
+    private fun once(system: String, user: String, jpegBase64: String?, onText: (String) -> Unit) {
         val anthropic = config.vendor == Vendor.ANTHROPIC
         val path = if (anthropic) "/messages" else "/chat/completions"
         val connection = URI(config.baseUrl.trimEnd('/') + path).toURL().openConnection() as HttpURLConnection
         open = connection
+        var clean = false
+        var talking = false // The rest of an exception then comes from us or from the reply, not from the connection.
         try {
             connection.requestMethod = "POST"
             connection.doOutput = true
@@ -72,6 +108,7 @@ class HttpPlanner(private val config: ModelConfig) : Planner {
             connection.readTimeout = 60_000
             connection.setRequestProperty("Content-Type", "application/json")
             connection.setRequestProperty("Accept", "text/event-stream")
+            connection.setRequestProperty("Accept-Encoding", "identity") // Compression would hold lines back.
             if (anthropic) {
                 connection.setRequestProperty("x-api-key", config.apiKey)
                 connection.setRequestProperty("anthropic-version", "2023-06-01")
@@ -81,7 +118,7 @@ class HttpPlanner(private val config: ModelConfig) : Planner {
             val body = Payloads.build(config, system, user, jpegBase64).toString().toByteArray()
             connection.setFixedLengthStreamingMode(body.size)
             connection.outputStream.use { it.write(body) }
-            if (connection.responseCode != 200) throw IOException(failure(connection))
+            if (connection.responseCode != 200) throw failure(connection)
             var finished = false
             connection.inputStream.bufferedReader().useLines { lines ->
                 for (line in lines) {
@@ -89,39 +126,68 @@ class HttpPlanner(private val config: ModelConfig) : Planner {
                     val data = line.removePrefix("data:").trim()
                     if (data == "[DONE]") {
                         finished = true
-                        break
+                        continue // Read to the end, so the connection can carry the next request.
                     }
                     val event = Payloads.read(data, anthropic)
-                    event.text?.let(onText)
+                    event.text?.let {
+                        talking = true
+                        onText(it)
+                        talking = false
+                    }
                     if (event.finished) finished = true
                 }
             }
-            if (!finished) throw IOException("the connection closed before the reply was complete")
+            if (!finished) throw Temporary("The connection closed before the reply was complete.")
+            clean = true
+        } catch (e: ModelError) {
+            throw Temporary(e.message.orEmpty())
+        } catch (e: SocketTimeoutException) {
+            throw IOException("${config.vendor.title} took too long to answer.")
+        } catch (e: IOException) {
+            if (talking || e is Temporary || e is Refused) throw e
+            // Often a kept connection that the server had already closed, so the first retry is immediate.
+            throw Temporary("I can't reach ${config.vendor.title}. Check the internet connection.", now = true)
         } finally {
             open = null
-            connection.disconnect()
+            if (!clean) connection.disconnect() // Otherwise it stays open: setting up a new one costs a few round trips.
         }
     }
 
     override fun cancel() {
+        cancelled = true
         open?.disconnect()
     }
 
-    private fun failure(connection: HttpURLConnection): String {
+    /** An answer that will not change by asking again. */
+    private class Refused(message: String) : IOException(message)
+
+    private fun failure(connection: HttpURLConnection): IOException {
         val body = connection.errorStream?.bufferedReader()?.use { it.readText().take(4000) }.orEmpty()
         val detail = runCatching {
             val error = JSONObject(body).get("error")
             if (error is JSONObject) error.optString("message") else error.toString()
         }.getOrDefault("")
         val safe = if (config.apiKey.isBlank()) detail else detail.replace(config.apiKey, "[key]")
-        return when (connection.responseCode) {
-            401, 403 -> "${config.vendor.title} refused the API key."
-            404 -> "${config.vendor.title} does not know the model \"${config.model}\"."
-            429 -> "${config.vendor.title} says you have reached a usage limit."
-            else -> "${config.vendor.title} answered with error ${connection.responseCode}. ${safe.take(200)}".trim()
+        val code = connection.responseCode
+        val name = config.vendor.title
+        val wait = connection.getHeaderField("Retry-After")?.toLongOrNull()?.times(1000)
+        return when {
+            code == 401 || code == 403 -> Refused("$name refused the API key.")
+            code == 404 -> Refused("$name does not know the model \"${config.model}\".")
+            code == 429 && wait != null && wait <= LONGEST_WAIT -> Temporary("$name says you have reached a usage limit.", wait)
+            code == 429 -> Refused("$name says you have reached a usage limit. Wait a minute and try again.")
+            code in listOf(500, 502, 503, 504, 529) && (wait ?: 0) <= LONGEST_WAIT ->
+                Temporary("$name is too busy right now (error $code). Try again in a minute.", wait ?: 0)
+            else -> Refused("$name answered with error $code. ${safe.take(200)}".trim())
         }
     }
+
+    companion object {
+        private const val LONGEST_WAIT = 5000L
+    }
 }
+
+internal class ModelError(message: String) : IOException(message)
 
 internal data class StreamEvent(val text: String? = null, val finished: Boolean = false)
 
@@ -169,9 +235,9 @@ internal object Payloads {
         val event = try {
             JSONObject(data)
         } catch (e: org.json.JSONException) {
-            throw IOException("the model server sent something unreadable")
+            throw ModelError("The model server sent something unreadable.")
         }
-        event.optJSONObject("error")?.let { throw IOException("The model reported an error: " + it.optString("message").take(200)) }
+        event.optJSONObject("error")?.let { throw ModelError("The model reported an error: " + it.optString("message").take(200)) }
         if (anthropic) {
             return when (event.optString("type")) {
                 "content_block_delta" -> StreamEvent(text = string(event.optJSONObject("delta"), "text"))

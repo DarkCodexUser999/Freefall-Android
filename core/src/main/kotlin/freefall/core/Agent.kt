@@ -106,7 +106,7 @@ class Agent(
         val glance = timed({ timing.looking += it }) { device.glance() }
         Instant.match(task, glance.width, glance.height)?.let { command ->
             val problem = execute(command, describe(command), gate, glance)
-            if (problem == null) return Outcome(true, if (dryRun) "Dry run: ${describe(command)}" else "Done.")
+            if (problem == null) return Outcome(true, if (dryRun) "Dry run: ${describe(command)}" else finished(command))
             // The model may know better, for example when the app has another name.
             if (planner == null) return Outcome(false, problem)
             feedback += "${describe(command)} failed: $problem"
@@ -314,6 +314,12 @@ class Agent(
     private class Finished(val outcome: Outcome) : RuntimeException(null, null, false, false)
 
     companion object {
+        private fun finished(command: Command) = when (command) {
+            is Command.Open -> Links.parse(command.target)?.let(Links::searchWords)?.let { "Here are the results for $it." }
+                ?: "Opened ${command.target.replaceFirstChar(Char::uppercase)}."
+            else -> "Done."
+        }
+
         fun describe(command: Command, screen: Observation? = null): String {
             fun name(id: Int) = screen?.element(id)?.label?.ifBlank { null }?.let { "\"${it.take(40)}\"" } ?: "#$id"
             return when (command) {
@@ -323,7 +329,8 @@ class Agent(
                 is Command.LongPress -> "Long-pressing"
                 is Command.Drag -> "Dragging"
                 is Command.Scroll -> "Scrolling"
-                is Command.Open -> "Opening ${command.target.take(60)}"
+                is Command.Open -> Links.parse(command.target)?.let(Links::searchWords)?.let { "Searching for ${it.take(60)}" }
+                    ?: "Opening ${command.target.take(60)}"
                 is Command.Press -> "Pressing ${command.key.name.lowercase()}"
                 else -> "Working"
             }

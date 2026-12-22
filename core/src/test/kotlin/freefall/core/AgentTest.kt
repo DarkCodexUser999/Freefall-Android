@@ -170,6 +170,16 @@ class AgentTest {
         assertEquals(Outcome(false, "no app called that"), agent(null).run("open mapz"))
     }
 
+    @Test fun searchesGoStraightToTheResults() {
+        val youtube = Command.Open("https://www.youtube.com/results?search_query=arijit+singh")
+        for (request in listOf("Open YT and search for Arijit Singh", "search youtube for arijit singh", "search arijit singh on YouTube", "open youtube search arijit singh"))
+            assertEquals(request, youtube, Instant.match(request, 100, 100))
+        assertEquals(Command.Open("YouTube"), Instant.match("open yt", 100, 100))
+        assertEquals(null, Instant.match("open youtube and search for arijit singh and play the first one", 100, 100))
+        assertEquals(Outcome(true, "Here are the results for arijit singh."), agent(null).run("Search YouTube for Arijit Singh"))
+        assertTrue(questions.isEmpty())
+    }
+
     @Test fun picturesOnlyWhenNeeded() {
         val rich = Observation(100, 1000, null, "Chat", (1..6).map { Element(it, "button", "Row $it", 0, it * 100, 100, it * 100 + 99, clickable = true) })
         val seen = mutableListOf<String?>()

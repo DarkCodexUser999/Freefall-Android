@@ -194,6 +194,10 @@ class PhoneDevice(
         if (Links.looksLikeLink(target)) {
             val uri = Uri.parse(target)
             val action = if (uri.scheme.equals("mailto", true)) Intent.ACTION_SENDTO else Intent.ACTION_VIEW
+            if (uri.host?.removePrefix("www.") == "youtube.com") {
+                // Straight to the app when it is there: some phones send links to the browser.
+                if (start(Intent(action, uri).setPackage("com.google.android.youtube")) == null) return null
+            }
             return start(Intent(action, uri))
         }
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)

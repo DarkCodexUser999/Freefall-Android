@@ -1,6 +1,8 @@
 package freefall.core
 
 import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
 import java.text.Normalizer
 
 sealed interface Verdict {
@@ -82,6 +84,8 @@ class SafetyGate(private val task: String) {
     private fun open(target: String): Verdict {
         if (!Links.looksLikeLink(target)) return Verdict.Allow
         val uri = Links.parse(target) ?: return Verdict.Deny("only https links and mail drafts can be opened")
+        // A search for the user's own words tells the site nothing they did not mean to tell it.
+        if (Links.searchWords(uri)?.let { task.contains(it, ignoreCase = true) } == true) return Verdict.Allow
         // A link can carry text off the phone, so one the user never mentioned asks first.
         val carriesData = uri.rawQuery != null || uri.rawFragment != null || target.length > 100 || uri.scheme == "mailto"
         val host = uri.host?.removePrefix("www.")
@@ -96,6 +100,23 @@ object Links {
     private val scheme = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")
 
     fun looksLikeLink(target: String) = scheme.matches(target)
+
+    fun youtube(words: String) = "https://www.youtube.com/results?search_query=" + URLEncoder.encode(words, "UTF-8")
+
+    fun google(words: String) = "https://www.google.com/search?q=" + URLEncoder.encode(words, "UTF-8")
+
+    /** What a plain YouTube or Google search link searches for. Null for any other link, or one that carries more. */
+    fun searchWords(uri: URI): String? {
+        val name = when (uri.host?.lowercase()?.removePrefix("www.") + uri.path) {
+            "youtube.com/results" -> "search_query="
+            "google.com/search" -> "q="
+            else -> return null
+        }
+        val query = uri.rawQuery ?: return null
+        if (!uri.scheme.equals("https", true) || uri.port != -1 || uri.rawFragment != null) return null
+        if (!query.startsWith(name) || '&' in query || ';' in query) return null
+        return runCatching { URLDecoder.decode(query.removePrefix(name), "UTF-8") }.getOrNull()?.trim()?.ifEmpty { null }
+    }
 
     fun parse(target: String): URI? = runCatching { URI(target) }.getOrNull()?.takeIf {
         (it.scheme.equals("https", true) && !it.host.isNullOrEmpty() && it.userInfo == null) ||

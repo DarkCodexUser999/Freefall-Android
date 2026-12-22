@@ -69,6 +69,17 @@ class SafetyGateTest {
             denies(Command.Open(bad))
     }
 
+    @Test fun searchingForTheUsersOwnWordsIsFree() {
+        val gate = SafetyGate("find Arijit Singh on YouTube")
+        fun free(link: String) = gate.check(Command.Open(link), screen) == Verdict.Allow
+        assertTrue(free(Links.youtube("arijit singh")))
+        assertTrue(free(Links.google("Arijit Singh")))
+        for (link in listOf(
+            Links.youtube("my otp is 1234"), Links.youtube("arijit singh") + "&note=secret", Links.youtube("arijit singh") + "#secret",
+            "https://www.youtube.com.evil.test/results?search_query=arijit+singh", "https://www.youtube.com/watch?search_query=arijit+singh",
+        )) assertFalse(link, free(link))
+    }
+
     @Test fun riskWordsSurviveDisguisesAndLanguages() {
         for (t in listOf("Send", "ＳＥＮＤ", "S\u0435nd", "se\u200Bnd", "Eliminar", "löschen", "Удалить", "删除", "Pay £12", "SUBMİT", "envío"))
             assertTrue(t, Risk.risky(t))

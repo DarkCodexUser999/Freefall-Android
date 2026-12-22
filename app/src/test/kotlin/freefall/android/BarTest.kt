@@ -41,6 +41,7 @@ class BarTest {
             override fun stop() { calls += "stop" }
             override fun answer(yes: Boolean) { calls += "answer $yes" }
             override fun retry() { calls += "retry" }
+            override fun powerOff() { calls += "power off" }
             override fun touchedOutside(at: Long) { calls += "outside" }
             override fun keyboardTop() = keyboard
         })
@@ -67,7 +68,7 @@ class BarTest {
         assertFalse(takesKeyboard())
         tap("Open Freefall")
         assertTrue(takesKeyboard())
-        assertEquals(listOf("Talk"), names())
+        assertEquals(listOf("Turn off", "Talk"), names())
         type("open maps")
         assertEquals(listOf("Show me how", "Go"), names())
         tap("Go")
@@ -115,6 +116,15 @@ class BarTest {
         tap("Try again"); tap("Close")
         assertEquals(listOf("retry"), calls)
         assertTrue(resting())
+    }
+
+    @Test fun turningOffAsksOnce() {
+        bar.open(); tap("Turn off")
+        assertEquals(listOf("Turn off?"), texts())
+        tap("No")
+        assertTrue(resting())
+        bar.open(); tap("Turn off"); tap("Yes, turn off")
+        assertEquals("power off", calls.last())
     }
 
     @Test fun aTouchElsewhereClosesIt() {

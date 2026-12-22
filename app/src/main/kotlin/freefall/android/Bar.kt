@@ -55,6 +55,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
 
         /** After a problem: do the same again. */
         fun retry()
+        fun powerOff()
 
         /** Something touched the screen outside the bar, at this uptime: the user, or Freefall's own gesture. */
         fun touchedOutside(at: Long)
@@ -64,7 +65,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
     }
 
     private enum class Mode(val width: Int) {
-        RESTING(48), OPEN(196), LISTENING(280), WORKING(48), REPLY(280), QUESTION(300), RESULT(252), PROBLEM(260)
+        RESTING(48), OPEN(196), LISTENING(280), WORKING(48), REPLY(280), QUESTION(300), RESULT(252), PROBLEM(260), TURN_OFF(216)
     }
 
     private val windows = context.getSystemService(WindowManager::class.java)
@@ -131,6 +132,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
             override fun afterTextChanged(s: Editable?) = typedOrNot()
         })
     }
+    private val power = key(R.drawable.ic_power, "Turn off", 21, Look.SOFT) { show(Mode.TURN_OFF) }
     private val eye = key(R.drawable.ic_eye, "Show me how") { send(guide = true) }
     private val cross = key(R.drawable.ic_close, "Close") { crossed() }
     private val mainSymbol = ImageView(context)
@@ -149,7 +151,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
         addView(wave, LinearLayout.LayoutParams(dp(32), dp(26)).apply { marginStart = dp(18) })
         addView(words, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        listOf(eye, cross, main).forEach { addView(it, dp(44), dp(48)) }
+        listOf(power, eye, cross, main).forEach { addView(it, dp(44), dp(48)) }
     }
     private val pill = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -294,7 +296,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
 
     /** The user touched something else. */
     fun touchedOutside() {
-        val idle = mode in listOf(Mode.OPEN, Mode.RESULT, Mode.PROBLEM)
+        val idle = mode in listOf(Mode.OPEN, Mode.RESULT, Mode.PROBLEM, Mode.TURN_OFF)
         if (idle && marks.isEmpty() && !(typing && actions.keyboardTop() != null)) close()
     }
 
@@ -397,10 +399,11 @@ class Bar(private val context: Context, private val settings: Settings, private 
         question.visible(mode == Mode.REPLY)
         input.visible(mode == Mode.OPEN || mode == Mode.REPLY)
         input.hint = if (mode == Mode.REPLY) "Your answer" else "Ask me"
-        words.visible(mode in listOf(Mode.LISTENING, Mode.QUESTION, Mode.RESULT, Mode.PROBLEM))
+        words.visible(mode in listOf(Mode.LISTENING, Mode.QUESTION, Mode.RESULT, Mode.PROBLEM, Mode.TURN_OFF))
+        if (mode == Mode.TURN_OFF) say("Turn off?")
         title.maxLines = if (mode == Mode.LISTENING) 1 else 5
-        cross.visible(mode in listOf(Mode.LISTENING, Mode.QUESTION, Mode.PROBLEM) || mode == Mode.RESULT && marks.isNotEmpty())
-        cross.describe(if (mode == Mode.QUESTION) "No" else if (mode == Mode.LISTENING) "Cancel" else "Close")
+        cross.visible(mode in listOf(Mode.LISTENING, Mode.QUESTION, Mode.PROBLEM, Mode.TURN_OFF) || mode == Mode.RESULT && marks.isNotEmpty())
+        cross.describe(if (mode == Mode.QUESTION || mode == Mode.TURN_OFF) "No" else if (mode == Mode.LISTENING) "Cancel" else "Close")
         pill.setBackgroundResource(if (mode == Mode.QUESTION) R.drawable.bar_confirm else R.drawable.bar)
         mainButton()
 
@@ -430,11 +433,13 @@ class Bar(private val context: Context, private val settings: Settings, private 
     /** The round button at the right end, whatever it does in this state. */
     private fun mainButton() {
         val typed = input.text.isNotBlank()
+        power.visible(mode == Mode.OPEN && !typed)
         eye.visible(mode == Mode.OPEN && typed)
         main.visible(mode != Mode.RESTING && mode != Mode.WORKING)
         when (mode) {
             Mode.LISTENING -> main(R.drawable.ic_check_main, "Done talking") { actions.doneTalking() }
             Mode.QUESTION -> main(R.drawable.ic_check_main, "Yes", R.drawable.main_yellow) { actions.answer(true) }
+            Mode.TURN_OFF -> main(R.drawable.ic_power_main, "Yes, turn off", R.drawable.main_coral) { actions.powerOff() }
             Mode.PROBLEM -> main(R.drawable.ic_retry_main, "Try again") { actions.retry() }
             else -> if (typed && mode != Mode.RESULT) main(R.drawable.ic_go_main, "Go") { send() } else main(R.drawable.ic_mic_main, "Talk") { actions.talk() }
         }

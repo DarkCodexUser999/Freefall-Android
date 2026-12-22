@@ -3,6 +3,7 @@ package freefall.android
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,5 +36,12 @@ class MainActivityTest {
         val settings = Settings(RuntimeEnvironment.getApplication())
         find(open()) { it.contentDescription?.startsWith("Dry run") == true }!!.performClick()
         assertTrue(settings.dryRun)
+    }
+
+    @Test fun openingTheAppEndsAPowerOff() {
+        val settings = Settings(RuntimeEnvironment.getApplication())
+        settings.off = true
+        open()
+        assertFalse(settings.off)
     }
 }

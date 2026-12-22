@@ -36,7 +36,7 @@ import freefall.core.MakerHelp
 import freefall.core.ModelConfig
 import freefall.core.Vendor
 
-/** Setup: turn on control, pick a model, choose how Freefall behaves. */
+/** Setup: turn on control, pick a model, choose how Freefall behaves. Opening it also wakes Freefall after a power-off. */
 @SuppressLint("SetTextI18n")
 class MainActivity : Activity() {
     private lateinit var settings: Settings
@@ -248,6 +248,11 @@ class MainActivity : Activity() {
             showStatus()
             status.postDelayed(this, 1000)
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        FreefallService.instance?.powerOn() ?: run { settings.off = false }
     }
 
     override fun onResume() {

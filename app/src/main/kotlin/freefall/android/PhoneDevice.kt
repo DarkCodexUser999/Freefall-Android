@@ -14,6 +14,7 @@ import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Base64
 import android.util.DisplayMetrics
 import android.view.Display
@@ -52,17 +53,40 @@ class PhoneDevice(
     private var tree: ScreenTree? = null
     private var scale = 1f
 
+    /** What the screen showed before the last action, to notice when the action has had its effect. */
+    private var before: ScreenTree? = null
+
+    override fun glance(): Observation {
+        checkUnlocked()
+        val screen = screenSize()
+        var now = reader.read(screen)
+        // Our own keyboard is still sliding away after a typed request, and would take the swipe or the Back.
+        for (i in 1..10) {
+            if (!now.keyboard) break
+            Thread.sleep(LOOK_EVERY_MS)
+            now = reader.read(screen)
+        }
+        return observation(screen, now)
+    }
+
     override fun observe(): Observation {
         checkUnlocked()
         val screen = screenSize()
-        val settled = settle(screen)
-        tree = settled
+        return observation(screen, settle(screen))
+    }
+
+    override fun picture(): String? {
+        val seen = tree ?: return null
+        val screen = screenSize()
+        return screenshot()?.let { encode(it, (screen.width() * scale).toInt(), (screen.height() * scale).toInt(), seen) }
+    }
+
+    private fun observation(screen: Rect, seen: ScreenTree): Observation {
+        tree = seen
         scale = minOf(1f, MAX_SIDE / max(screen.width(), screen.height()).toFloat())
         val width = (screen.width() * scale).toInt()
         val height = (screen.height() * scale).toInt()
-        val jpeg = screenshot()?.let { encode(it, width, height, settled) }
-        if (jpeg == null && settled.elements.isEmpty()) throw DeviceException("I can't see this screen.")
-        return Observation(width, height, jpeg, settled.app, settled.elements.map(::scaled), settled.dialogText)
+        return Observation(width, height, null, seen.app, seen.elements.map(::scaled), seen.dialogText)
     }
 
     override fun perform(command: Command, screen: Observation): String? {
@@ -70,6 +94,8 @@ class PhoneDevice(
         if (tree?.packageName == service.packageName && command !is Command.Open && command !is Command.Press) {
             return "this is the Freefall app itself; open another app"
         }
+        // After typing in the same turn, compare with the screen as it is now, not as it was before the typing.
+        before = if (before == null) tree else reader.read(screenSize())
         return when (command) {
             is Command.Click -> at(command.x, command.y, screen) { x, y -> gesture(x, y, tap(x, y)) }
             is Command.DoubleTap -> at(command.x, command.y, screen) { x, y -> gesture(x, y, tap(x, y), tap(x, y, start = 120)) }
@@ -149,7 +175,7 @@ class PhoneDevice(
         val halfY = (c.dy / scale / 2).coerceIn(-area.height() / 2f, area.height() / 2f)
         val x = (c.x / scale).coerceIn(area.left + abs(halfX), area.right - abs(halfX))
         val y = (c.y / scale).coerceIn(area.top + abs(halfY), area.bottom - abs(halfY))
-        return gesture(x + halfX, y + halfY, stroke(x + halfX, y + halfY, x - halfX, y - halfY, 350))
+        return gesture(x + halfX, y + halfY, stroke(x + halfX, y + halfY, x - halfX, y - halfY, 250))
     }
 
     private fun key(key: Key): String? {
@@ -240,18 +266,32 @@ class PhoneDevice(
         right = (e.right * scale).toInt(), bottom = (e.bottom * scale).toInt(),
     )
 
-    /** Waits until two reads in a row match, so the model never sees the middle of an animation. */
+    /**
+     * Waits until the screen has reacted to the last action and then holds still, so the model never sees the old
+     * screen or the middle of an animation. Quick when the phone is quick, instead of a fixed wait.
+     */
     private fun settle(screen: Rect): ScreenTree {
-        Thread.sleep(300)
+        val old = before
+        before = null
+        val start = SystemClock.uptimeMillis()
         var last = reader.read(screen)
-        repeat(10) {
-            Thread.sleep(200)
+        var stillSince = SystemClock.uptimeMillis()
+        while (true) {
+            Thread.sleep(LOOK_EVERY_MS)
             val next = reader.read(screen)
-            // Between two apps there is briefly nothing at all. That is not a settled screen.
-            if (next.elements.isNotEmpty() && next.signature == last.signature && next.packageName == last.packageName) return next
+            val now = SystemClock.uptimeMillis()
+            if (!next.sameAs(last)) stillSince = now
             last = next
+            val enough = when {
+                old == null -> STILL_MS
+                next.sameAs(old) -> NO_REACTION_MS
+                next.packageName != old.packageName -> NEW_APP_MS
+                else -> STILL_MS
+            }
+            // Between two apps there is briefly nothing at all. That is not a settled screen.
+            if (next.elements.isNotEmpty() && now - stillSince >= enough) return next
+            if (now - start > GIVE_UP_MS) return next
         }
-        return last
     }
 
     /** Null when Android will not allow one, for example in a banking app that blocks screenshots. */
@@ -291,13 +331,18 @@ class PhoneDevice(
         }
         full.recycle()
         val out = ByteArrayOutputStream()
-        small.compress(Bitmap.CompressFormat.JPEG, 75, out)
+        small.compress(Bitmap.CompressFormat.JPEG, 70, out)
         small.recycle()
         return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }
 
     private companion object {
-        const val MAX_SIDE = 1344
+        const val MAX_SIDE = 1024
+        const val LOOK_EVERY_MS = 40L
+        const val STILL_MS = 120L
+        const val NEW_APP_MS = 250L
+        const val NO_REACTION_MS = 500L
+        const val GIVE_UP_MS = 2500L
         const val CHANGED = "the screen changed before I could act; look again"
     }
 }

@@ -97,6 +97,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
                 Log.e("Freefall", "task failed", e)
                 Outcome(false, "Something went wrong, so I stopped.")
             }
+            Log.i("Freefall", task.timing.toString())
             main.post { finish(task, text, if (planner == null && !outcome.finished && !task.stopped) problem!! else outcome.message) }
         }
     }
@@ -114,6 +115,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         question = null
         replying = null
         earlier.addLast(SystemClock.elapsedRealtime() to Exchange(request, message))
+        if (task.timing.turns > 0) settings.lastTiming = task.timing.toString()
         bar.result(message)
         if (settings.speak && !task.stopped) voice.speak(message)
     }
@@ -243,10 +245,10 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     companion object {
         private const val CONFIRM_SECONDS = 60L
         private const val REPLY_SECONDS = 300L
+        private const val READING_MS = 1200L
         private const val REMEMBER_MS = 10 * 60_000L
         private const val OWN_TOUCH_MS = 400L
         private const val WINDOW_UPDATE_MS = 60L
-        private const val READING_MS = 1200L
 
         /** Set while the user has the service turned on. Main thread only. */
         var instance: FreefallService? = null

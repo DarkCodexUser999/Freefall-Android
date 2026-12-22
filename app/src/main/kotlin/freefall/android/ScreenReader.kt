@@ -13,9 +13,12 @@ class ScreenTree(
     val elements: List<Element>,
     val nodes: Map<Int, AccessibilityNodeInfo>,
     val dialogText: String?,
+    val keyboard: Boolean,
 ) {
     /** Changes when anything the user could see in the tree changes. */
-    val signature: Int get() = elements.hashCode()
+    val signature = elements.hashCode()
+
+    fun sameAs(other: ScreenTree) = signature == other.signature && packageName == other.packageName
 }
 
 class ScreenReader(private val service: AccessibilityService) {
@@ -26,6 +29,7 @@ class ScreenReader(private val service: AccessibilityService) {
         var front: AccessibilityNodeInfo? = null
         var dialog: String? = null
         var title = ""
+        var keyboard = false
 
         // Front to back. A control hidden behind a window in front of it is left out.
         for (window in service.windows.sortedByDescending { it.layer }) {
@@ -34,6 +38,7 @@ class ScreenReader(private val service: AccessibilityService) {
             val behind = covered.toList()
             if (window.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
                 covered += bounds
+                keyboard = true
                 continue
             }
             // The status and navigation bars.
@@ -56,7 +61,7 @@ class ScreenReader(private val service: AccessibilityService) {
             covered += bounds
         }
         val packageName = front?.packageName?.toString().orEmpty()
-        return ScreenTree(appName(packageName, title), packageName, elements, nodes, dialog)
+        return ScreenTree(appName(packageName, title), packageName, elements, nodes, dialog, keyboard)
     }
 
     private fun walk(node: AccessibilityNodeInfo, depth: Int, visit: (AccessibilityNodeInfo) -> Unit) {

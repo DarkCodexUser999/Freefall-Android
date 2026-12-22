@@ -8,7 +8,7 @@ import org.junit.Test
 
 class AgentTest {
     private val screen = Observation(
-        100, 1000, "img", "Chat",
+        100, 1000, null, "Chat",
         listOf(
             Element(1, "button", "Send", 0, 0, 100, 100, clickable = true),
             Element(2, "button", "Next", 0, 100, 100, 200, clickable = true),
@@ -23,9 +23,12 @@ class AgentTest {
     private var reply: String? = "the blue one"
     private var answer = true
     private var failure: String? = null
+    private var pictures = 0
 
     private val device = object : Device {
+        override fun glance() = screen
         override fun observe() = screen
+        override fun picture() = "img".also { pictures++ }
         override fun perform(command: Command, screen: Observation) = failure.also { if (it == null) performed += command }
         override fun point(x: Int, y: Int, label: String) { points += "$x $y $label" }
     }
@@ -146,17 +149,43 @@ class AgentTest {
         }
     }
 
-    @Test fun aReplyCutOffAfterTheTurnEndedIsFine() {
+    @Test fun aReplyCutOffAfterACommandRanCarriesOn() {
         var turn = 0
         val p = object : Planner {
             override fun stream(system: String, user: String, jpegBase64: String?, onText: (String) -> Unit) {
                 if (turn++ > 0) return onText("done \"ok\"")
-                onText("press #2\n")
+                onText("type #3 \"cats\"\npress ente")
                 throw IOException("cut off")
             }
             override fun cancel() = Unit
         }
         assertTrue(agent(p).run("go through the wizard").finished)
+        assertEquals(listOf<Command>(Command.TypeInto(3, "cats")), performed)
+    }
+
+    @Test fun aFailedInstantCommandGoesToTheModel() {
+        failure = "no app called that"
+        assertEquals(Outcome(true, "ok"), agent(planner("done \"ok\"")).run("open mapz"))
+        assertTrue(prompts[0].contains("no app called that"))
+        assertEquals(Outcome(false, "no app called that"), agent(null).run("open mapz"))
+    }
+
+    @Test fun picturesOnlyWhenNeeded() {
+        val rich = Observation(100, 1000, null, "Chat", (1..6).map { Element(it, "button", "Row $it", 0, it * 100, 100, it * 100 + 99, clickable = true) })
+        val seen = mutableListOf<String?>()
+        val d = object : Device by device {
+            override fun observe() = rich
+        }
+        val replies = listOf("press #1\n", "look\n", "press #2\n", "nonsense\n", "done")
+        val p = object : Planner {
+            override fun stream(system: String, user: String, jpegBase64: String?, onText: (String) -> Unit) {
+                seen += jpegBase64
+                onText(replies[seen.size - 1])
+            }
+            override fun cancel() = Unit
+        }
+        assertTrue(Agent(d, host, p, Space.PIXELS).run("go through the wizard").finished)
+        assertEquals(listOf(null, null, "img", null, "img"), seen) // After look, and after a mistake.
     }
 
     @Test fun earlierRequestsAreInThePrompt() {

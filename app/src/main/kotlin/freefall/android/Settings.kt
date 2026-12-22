@@ -29,6 +29,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("speak", false)
         set(value) = prefs.edit().putBoolean("speak", value).apply()
 
+    /** Where the time of the last task went, for the setup screen. No content. */
+    var lastTiming: String
+        get() = prefs.getString("last_timing", "").orEmpty()
+        set(value) = prefs.edit().putString("last_timing", value).apply()
+
     var showButton: Boolean
         get() = prefs.getBoolean("show_button", true)
         set(value) = prefs.edit().putBoolean("show_button", value).apply()

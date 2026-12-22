@@ -40,6 +40,16 @@ class Observation(
         elements.filter { it.contains(x, y) && (it.clickable || it.editable) }.minByOrNull { it.area }
             ?: elements.filter { it.contains(x, y) }.minByOrNull { it.area }
 
+    /** Too little to go on without a picture: a game, a map, a web page or a row of unnamed icons. */
+    val needsPicture: Boolean
+        get() {
+            val controls = elements.filter { it.clickable || it.editable }
+            val unnamed = controls.count { it.label.isBlank() }
+            return controls.size - unnamed < 5 || unnamed * 3 > controls.size
+        }
+
+    fun with(picture: String?) = Observation(width, height, picture, app, elements, dialogText)
+
     fun focused(): Element? = elements.firstOrNull { it.focused && it.editable }
 }
 

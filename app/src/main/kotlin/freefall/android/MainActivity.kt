@@ -33,6 +33,7 @@ class MainActivity : Activity() {
     private lateinit var settings: Settings
     private lateinit var access: TextView
     private lateinit var microphone: TextView
+    private lateinit var speed: TextView
     private lateinit var vendors: Spinner
     private lateinit var address: EditText
     private lateinit var model: EditText
@@ -95,6 +96,7 @@ class MainActivity : Activity() {
         add(text("5. Try it", 19f), 28)
         add(text("Tap the floating button, or add the Freefall tile to your Quick Settings. Go does the task. Explain shows you how, without touching anything.", 15f))
         add(text("Try \"scroll down\" or \"open Settings\" first: short commands like these need no model.", 15f))
+        speed = add(text("", 13f))
 
         setContentView(ScrollView(this).apply {
             addView(page)
@@ -125,6 +127,7 @@ class MainActivity : Activity() {
     }
 
     private fun showAccess() {
+        speed.text = settings.lastTiming.let { if (it.isEmpty()) "" else "Last task: $it." }
         access.text = if (FreefallService.instance != null) "✓ Control is on." else "Turn on Freefall in the list of installed apps."
         val allowed = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         microphone.text = if (allowed) "✓ The microphone is allowed." else "The microphone is only needed for talking."

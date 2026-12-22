@@ -20,10 +20,13 @@ sealed interface Command {
     data class Note(val text: String) : Command
     data class Done(val summary: String) : Command
 
+    /** Asks for a picture of the screen, on a turn that came without one. */
+    data object Look : Command
+
     /** Changes something on the phone, so it passes the safety gate and needs a fresh look afterwards. */
     val acts: Boolean
         get() = when (this) {
-            is Wait, is Say, is Ask, is Note, is Done, is Point, is PointElement -> false
+            is Wait, is Say, is Ask, is Note, is Done, is Point, is PointElement, is Look -> false
             else -> true
         }
 }
@@ -67,6 +70,7 @@ object CommandParser {
             "ask" -> Command.Ask(quoted(rest, line).ifBlank { throw BadCommand("ask needs a question") })
             "point" -> point(rest, line)
             "note" -> Command.Note(quoted(rest, line))
+            "look" -> Command.Look
             "done" -> Command.Done(if (rest.isEmpty()) "" else quoted(rest, line))
             else -> throw BadCommand("unknown command: ${line.take(60)}")
         }

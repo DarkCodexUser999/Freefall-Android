@@ -1,11 +1,18 @@
 package freefall.core
 
 import java.io.IOException
+import java.util.Locale
 
 /** The phone, as the agent sees it. Implementations throw [DeviceException] with a reason the user can read. */
 interface Device {
-    /** Waits for the screen to settle, then reads it. */
+    /** Reads the screen as it is, for commands that do not depend on what is on it. */
+    fun glance(): Observation
+
+    /** Waits for the screen to settle, then reads its controls. */
     fun observe(): Observation
+
+    /** A picture of the screen last observed, as a base64 JPEG. Null when Android does not allow one. */
+    fun picture(): String?
 
     /** Runs one command. Returns null on success, or why it did not happen. */
     fun perform(command: Command, screen: Observation): String?
@@ -43,6 +50,17 @@ data class Exchange(val request: String, val result: String)
 
 data class Outcome(val finished: Boolean, val message: String)
 
+/** Where the time went, in milliseconds. */
+class Timing {
+    var turns = 0
+    var looking = 0L
+    var thinking = 0L
+    var acting = 0L
+
+    override fun toString() = "%d turns: looking %.1f s, waiting for the model %.1f s, acting %.1f s"
+        .format(Locale.ROOT, turns, looking / 1000.0, thinking / 1000.0, acting / 1000.0)
+}
+
 /**
  * The loop: look, ask the model, run each line as it arrives, look again.
  * One agent runs one task. [stop] may be called from any thread.
@@ -64,6 +82,8 @@ class Agent(
     private val feedback = mutableListOf<String>()
     private val notes = mutableListOf<String>()
     private val answers = mutableListOf<String>()
+    private var pictureWanted = false
+    val timing = Timing()
     private val dryRun get() = mode == Mode.DRY_RUN
 
     fun stop() {
@@ -82,29 +102,54 @@ class Agent(
 
     private fun work(task: String): Outcome {
         val gate = SafetyGate(task)
-        var screen = device.observe()
-        if (mode == Mode.GUIDE) return explain(task, screen)
-        Instant.match(task, screen.width, screen.height)?.let { command ->
-            val problem = execute(command, describe(command), gate, screen)
-            return if (problem == null) Outcome(true, if (dryRun) "Dry run: ${describe(command)}" else "Done.")
-            else Outcome(false, problem)
+        if (mode == Mode.GUIDE) return explain(task, look(picture = true))
+        val glance = timed({ timing.looking += it }) { device.glance() }
+        Instant.match(task, glance.width, glance.height)?.let { command ->
+            val problem = execute(command, describe(command), gate, glance)
+            if (problem == null) return Outcome(true, if (dryRun) "Dry run: ${describe(command)}" else "Done.")
+            // The model may know better, for example when the app has another name.
+            if (planner == null) return Outcome(false, problem)
+            feedback += "${describe(command)} failed: $problem"
         }
         if (planner == null) return Outcome(false, "Choose a model in Settings first.")
+        var screen = look()
 
         var lastTurn: Any? = null
         var repeats = 0
         for (turn in 1..maxTurns) {
             checkStopped()
             host.status("Thinking…")
+            timing.turns = turn
             val lines = turn(task, screen, gate, turn)
             // Scrolling a long list repeats a line too, but then the screen moves.
             val now = lines to screen.elements
             repeats = if (now == lastTurn) repeats + 1 else 0
+            if (repeats > 0) pictureWanted = true
             if (repeats >= 2) return Outcome(false, "I kept trying the same thing, so I stopped.")
             lastTurn = now
-            screen = device.observe()
+            screen = look()
         }
         return Outcome(false, "I ran out of steps before finishing.")
+    }
+
+    /** Most screens are clear from their list of controls. Taking, sending and reading a picture costs time, so only when needed. */
+    private fun look(picture: Boolean = false): Observation = timed({ timing.looking += it }) {
+        val screen = device.observe()
+        val wanted = picture || pictureWanted || feedback.isNotEmpty() || screen.needsPicture
+        val jpeg = if (wanted) device.picture() else null
+        if (jpeg == null && screen.elements.isEmpty()) throw DeviceException("I can't see this screen.")
+        if (jpeg == null && pictureWanted) feedback += "no screenshot is possible on this screen"
+        pictureWanted = false
+        if (jpeg == null) screen else screen.with(jpeg)
+    }
+
+    private inline fun <T> timed(add: (Long) -> Unit, work: () -> T): T {
+        val start = System.nanoTime()
+        try {
+            return work()
+        } finally {
+            add((System.nanoTime() - start) / 1_000_000)
+        }
     }
 
     private fun explain(task: String, screen: Observation): Outcome {
@@ -146,14 +191,19 @@ class Agent(
         val lines = mutableListOf<String>()
         val splitter = LineSplitter()
         val runner = Runner(screen, gate, lines)
+        val start = System.nanoTime()
+        var aside = 0L // Running the lines, or waiting for the user.
         try {
             planner!!.stream(Prompt.system(space), user, screen.jpegBase64) { chunk ->
-                splitter.feed(chunk).forEach(runner::line)
+                timed({ aside += it }) { splitter.feed(chunk).forEach(runner::line) }
             }
         } catch (e: IOException) {
             checkStopped()
-            // A reply can be cut off while a line waits for the user. If the turn was over anyway, nothing is lost.
-            if (!runner.skipRest) throw Finished(Outcome(false, e.message ?: "I could not reach the model."))
+            // Cut off after some lines ran: carry on from what the screen shows now. The unfinished line is dropped.
+            if (lines.isEmpty()) throw Finished(Outcome(false, e.message ?: "I could not reach the model."))
+            return lines
+        } finally {
+            timing.thinking += (System.nanoTime() - start) / 1_000_000 - aside
         }
         runner.line(splitter.rest())
         if (lines.isEmpty()) feedback += "your last reply had no command lines"
@@ -185,6 +235,10 @@ class Agent(
                     skipRest = true
                 }
                 is Command.Point, is Command.PointElement -> fail(raw.trim(), "point only works in Guide mode")
+                is Command.Look -> {
+                    pictureWanted = true
+                    skipRest = true
+                }
                 is Command.Note -> notes += command.text
                 is Command.Done -> throw Finished(Outcome(true, command.summary.ifBlank { "Done." }))
                 is Command.Wait -> pause(command.ms)
@@ -217,7 +271,7 @@ class Agent(
         }
         checkStopped()
         host.status((if (dryRun) "Would do: " else "") + describe(command, screen))
-        val problem = if (dryRun) null else device.perform(command, screen)
+        val problem = if (dryRun) null else timed({ timing.acting += it }) { device.perform(command, screen) }
         if (problem == null) {
             gate.ran(command, screen)
             ran += if (dryRun) "$line (dry run, not executed)" else line

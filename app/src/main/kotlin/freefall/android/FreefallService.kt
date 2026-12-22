@@ -1,7 +1,11 @@
 package freefall.android
 
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -33,6 +37,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     private var spokenTask = false
     private var aloud = false
     private val said = mutableSetOf<String>()
+    private var awake = true
     private var warmedUp = 0L
     @Volatile private var ownTouchUntil = 0L
 
@@ -51,12 +56,38 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         bar = Bar(this, settings, this)
         voice = Voice(this, this)
         instance = this
+        awake = !locked()
+        registerReceiver(screen, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        })
         refreshButton()
     }
 
-    fun refreshButton() = if (settings.showButton) bar.attach() else bar.detach()
+    fun refreshButton() = if (settings.showButton && awake) bar.attach() else bar.detach()
+
+    /**
+     * Android draws our bar above everything, even the lock screen and the clock some phones show while the screen is
+     * "off". So it goes away with the screen, along with the task, and comes back once the phone is unlocked.
+     */
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                awake = false
+                bar.detach()
+                stop()
+            } else if (!awake && !locked()) {
+                awake = true
+                refreshButton()
+            }
+        }
+    }
+
+    private fun locked() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
     fun openFromTile() {
+        if (!awake) return
         // Close the panel first, or the task would start on it.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
         else performGlobalAction(GLOBAL_ACTION_BACK)
@@ -70,6 +101,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
 
     override fun onUnbind(intent: Intent?): Boolean {
         instance = null
+        unregisterReceiver(screen)
         stop()
         voice.close()
         bar.detach()
@@ -134,6 +166,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         replying = null
         earlier.addLast(SystemClock.elapsedRealtime() to Exchange(request, message))
         if (task.timing.turns > 0) settings.lastTiming = task.timing.toString()
+        if (!awake) return
         bar.result(message)
         if (aloud && !task.stopped) voice.speak(message.lines().filter { it !in said }.joinToString("\n"))
     }

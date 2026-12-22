@@ -146,8 +146,9 @@ class Bar(private val context: Context, private val settings: Settings, private 
         if (!attached) return
         attached = false
         clearMarks()
-        windows.removeView(root)
-        windows.removeView(dot)
+        // At once, without a fade: this also runs as the screen turns off.
+        windows.removeViewImmediate(root)
+        windows.removeViewImmediate(dot)
     }
 
     fun listening(text: String) {

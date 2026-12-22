@@ -53,7 +53,7 @@ class AgentTest {
 
     @Test fun runsLinesAndFinishes() {
         val out = agent(planner("type #3 \"cats\"\npress enter\n", "say \"Here\"\ndone \"Found cats\"")).run("find cats for me")
-        assertEquals(Outcome(true, "Found cats"), out)
+        assertEquals(Outcome(true, "Here\nFound cats"), out)
         assertEquals(listOf(Command.TypeInto(3, "cats"), Command.Press(Key.ENTER)), performed)
         assertEquals(listOf("Here"), said)
         assertTrue(questions.isEmpty())

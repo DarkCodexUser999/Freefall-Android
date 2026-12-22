@@ -177,7 +177,6 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
                 bar.working(text)
                 if (settings.speak) voice.speak(text)
             }
-            Thread.sleep(READING_MS)
         }
 
         override fun confirm(question: String): Boolean {
@@ -245,7 +244,6 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     companion object {
         private const val CONFIRM_SECONDS = 60L
         private const val REPLY_SECONDS = 300L
-        private const val READING_MS = 1200L
         private const val REMEMBER_MS = 10 * 60_000L
         private const val OWN_TOUCH_MS = 400L
         private const val WINDOW_UPDATE_MS = 60L

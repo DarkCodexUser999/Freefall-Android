@@ -211,6 +211,7 @@ class Agent(
     }
 
     private inner class Runner(val screen: Observation, val gate: SafetyGate, val lines: MutableList<String>) {
+        private val said = mutableListOf<String>()
         var skipRest = false
             private set
 
@@ -226,7 +227,10 @@ class Agent(
             }
             lines += raw.trim()
             when (command) {
-                is Command.Say -> host.say(command.text)
+                is Command.Say -> {
+                    said += command.text
+                    host.say(command.text)
+                }
                 is Command.Ask -> {
                     val answer = host.ask(command.question)
                     checkStopped()
@@ -240,7 +244,11 @@ class Agent(
                     skipRest = true
                 }
                 is Command.Note -> notes += command.text
-                is Command.Done -> throw Finished(Outcome(true, command.summary.ifBlank { "Done." }))
+                is Command.Done -> {
+                    // Some models put the answer in say and only "answered" in done.
+                    val message = (said + command.summary).filter { it.isNotBlank() }.distinct().joinToString("\n")
+                    throw Finished(Outcome(true, message.ifEmpty { "Done." }))
+                }
                 is Command.Wait -> pause(command.ms)
                 else -> {
                     val problem = execute(command, raw.trim(), gate, screen)

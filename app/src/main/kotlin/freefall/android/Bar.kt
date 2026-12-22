@@ -53,6 +53,8 @@ class Bar(private val context: Context, private val settings: Settings, private 
         fun stop()
         fun answer(yes: Boolean)
 
+        /** After a problem: do the same again. */
+        fun retry()
 
         /** Something touched the screen outside the bar, at this uptime: the user, or Freefall's own gesture. */
         fun touchedOutside(at: Long)
@@ -62,7 +64,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
     }
 
     private enum class Mode(val width: Int) {
-        RESTING(48), OPEN(196), LISTENING(280), WORKING(48), REPLY(280), QUESTION(300), RESULT(252)
+        RESTING(48), OPEN(196), LISTENING(280), WORKING(48), REPLY(280), QUESTION(300), RESULT(252), PROBLEM(260)
     }
 
     private val windows = context.getSystemService(WindowManager::class.java)
@@ -279,6 +281,11 @@ class Bar(private val context: Context, private val settings: Settings, private 
         show(Mode.RESULT)
     }
 
+    fun problem(text: String) {
+        say(text)
+        show(Mode.PROBLEM)
+    }
+
     /** Back to the round button. A half-typed request stays for next time. */
     fun close() {
         clearMarks()
@@ -287,7 +294,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
 
     /** The user touched something else. */
     fun touchedOutside() {
-        val idle = mode in listOf(Mode.OPEN, Mode.RESULT)
+        val idle = mode in listOf(Mode.OPEN, Mode.RESULT, Mode.PROBLEM)
         if (idle && marks.isEmpty() && !(typing && actions.keyboardTop() != null)) close()
     }
 
@@ -390,9 +397,9 @@ class Bar(private val context: Context, private val settings: Settings, private 
         question.visible(mode == Mode.REPLY)
         input.visible(mode == Mode.OPEN || mode == Mode.REPLY)
         input.hint = if (mode == Mode.REPLY) "Your answer" else "Ask me"
-        words.visible(mode in listOf(Mode.LISTENING, Mode.QUESTION, Mode.RESULT))
+        words.visible(mode in listOf(Mode.LISTENING, Mode.QUESTION, Mode.RESULT, Mode.PROBLEM))
         title.maxLines = if (mode == Mode.LISTENING) 1 else 5
-        cross.visible(mode in listOf(Mode.LISTENING, Mode.QUESTION) || mode == Mode.RESULT && marks.isNotEmpty())
+        cross.visible(mode in listOf(Mode.LISTENING, Mode.QUESTION, Mode.PROBLEM) || mode == Mode.RESULT && marks.isNotEmpty())
         cross.describe(if (mode == Mode.QUESTION) "No" else if (mode == Mode.LISTENING) "Cancel" else "Close")
         pill.setBackgroundResource(if (mode == Mode.QUESTION) R.drawable.bar_confirm else R.drawable.bar)
         mainButton()
@@ -428,6 +435,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
         when (mode) {
             Mode.LISTENING -> main(R.drawable.ic_check_main, "Done talking") { actions.doneTalking() }
             Mode.QUESTION -> main(R.drawable.ic_check_main, "Yes", R.drawable.main_yellow) { actions.answer(true) }
+            Mode.PROBLEM -> main(R.drawable.ic_retry_main, "Try again") { actions.retry() }
             else -> if (typed && mode != Mode.RESULT) main(R.drawable.ic_go_main, "Go") { send() } else main(R.drawable.ic_mic_main, "Talk") { actions.talk() }
         }
     }

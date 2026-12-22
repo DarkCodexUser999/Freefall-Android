@@ -48,7 +48,8 @@ enum class Mode {
 /** A finished request, kept for a while so that "now do the same for Anna" makes sense. */
 data class Exchange(val request: String, val result: String)
 
-data class Outcome(val finished: Boolean, val message: String)
+/** [byUser]: not finished because the user stopped it, which is no reason to try again. */
+data class Outcome(val finished: Boolean, val message: String, val byUser: Boolean = false)
 
 /** Where the time went, in milliseconds. */
 class Timing {
@@ -242,7 +243,7 @@ class Agent(
                 is Command.Ask -> {
                     val answer = host.ask(command.question)
                     checkStopped()
-                    if (answer.isNullOrBlank()) throw Finished(Outcome(false, "Stopped, because I didn't get an answer."))
+                    if (answer.isNullOrBlank()) throw Finished(Outcome(false, "Stopped, because I didn't get an answer.", byUser = true))
                     answers += "You asked: ${command.question} The user answered: $answer"
                     skipRest = true
                 }
@@ -281,7 +282,7 @@ class Agent(
             is Verdict.Deny -> return verdict.reason
             is Verdict.Confirm -> if (!dryRun && !host.confirm(verdict.question)) {
                 checkStopped()
-                throw Finished(Outcome(false, "Stopped, because you said no."))
+                throw Finished(Outcome(false, "Stopped, because you said no.", byUser = true))
             }
             Verdict.Allow -> secondOpinion(command, gate, screen)
         }
@@ -304,7 +305,7 @@ class Agent(
         checkStopped()
         if (risky && !host.confirm("Tap \"${target.label.take(90)}\" in ${screen.app}? The second check thinks it could matter.")) {
             checkStopped()
-            throw Finished(Outcome(false, "Stopped, because you said no."))
+            throw Finished(Outcome(false, "Stopped, because you said no.", byUser = true))
         }
     }
 
@@ -317,7 +318,7 @@ class Agent(
     }
 
     private fun checkStopped() {
-        if (stopped) throw Finished(Outcome(false, "Stopped."))
+        if (stopped) throw Finished(Outcome(false, "Stopped.", byUser = true))
     }
 
     private class Finished(val outcome: Outcome) : RuntimeException(null, null, false, false)

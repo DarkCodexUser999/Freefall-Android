@@ -40,6 +40,7 @@ class BarTest {
             override fun opened() { calls += "opened" }
             override fun stop() { calls += "stop" }
             override fun answer(yes: Boolean) { calls += "answer $yes" }
+            override fun retry() { calls += "retry" }
             override fun touchedOutside(at: Long) { calls += "outside" }
             override fun keyboardTop() = keyboard
         })
@@ -106,6 +107,14 @@ class BarTest {
         assertFalse(takesKeyboard())
         assertFalse(flag(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON))
         assertEquals(listOf("Done."), texts())
+    }
+
+    @Test fun problemsCanBeTriedAgain() {
+        bar.problem("Google Gemini is too busy right now (error 503). Try again in a minute.")
+        assertEquals(listOf("Google Gemini is too busy right now (error 503).", "Try again in a minute."), texts())
+        tap("Try again"); tap("Close")
+        assertEquals(listOf("retry"), calls)
+        assertTrue(resting())
     }
 
     @Test fun aTouchElsewhereClosesIt() {

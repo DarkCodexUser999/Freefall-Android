@@ -101,7 +101,7 @@ class AgentTest {
             override fun cancel() = Unit
         }
         a = agent(p)
-        assertEquals(Outcome(false, "Stopped."), a.run("go through the wizard"))
+        assertEquals(Outcome(false, "Stopped.", byUser = true), a.run("go through the wizard"))
         assertTrue(performed.isEmpty())
     }
 

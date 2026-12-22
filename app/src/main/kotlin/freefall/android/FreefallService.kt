@@ -41,6 +41,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     private val said = mutableSetOf<String>()
     private var awake = true
     private var warmedUp = 0L
+    private var again: () -> Unit = {}
     @Volatile private var ownTouchUntil = 0L
 
     private class Question {
@@ -130,6 +131,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
 
     private fun start(text: String, guide: Boolean, spoken: Boolean) {
         if (agent != null) return
+        again = { start(text, guide, spoken) }
         spokenTask = spoken
         aloud = spoken || settings.speak
         said.clear()
@@ -178,11 +180,14 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         earlier.addLast(SystemClock.elapsedRealtime() to Exchange(request, outcome.message))
         if (task.timing.turns > 0) settings.lastTiming = task.timing.toString()
         if (!awake) return
-        bar.result(outcome.message)
+        if (outcome.finished || outcome.byUser) bar.result(outcome.message) else bar.problem(outcome.message)
         if (aloud && !task.stopped) voice.speak(outcome.message.lines().filter { it !in said }.joinToString("\n"))
     }
 
+    override fun retry() = again()
+
     override fun talk() {
+        again = ::talk
         opened()
         voice.listen()
     }
@@ -224,7 +229,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
 
     override fun heard(text: String) = if (replying != null) reply(text) else start(text, guide = false, spoken = true)
 
-    override fun failed(reason: String) = if (replying != null) bar.askForReply("${replying?.question}\n$reason") else bar.result(reason)
+    override fun failed(reason: String) = if (replying != null) bar.askForReply("${replying?.question}\n$reason") else bar.problem(reason)
 
     override fun reply(text: String) {
         replying?.let {

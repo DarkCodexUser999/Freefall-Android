@@ -14,6 +14,8 @@ class CommandsTest {
         assertEquals(Command.Press(Key.ENTER), CommandParser.parse("press return"))
         assertEquals(Command.Scroll(1, 2, 0, -300), CommandParser.parse("scroll 1 2 0 -300"))
         assertEquals(Command.Done("ok"), CommandParser.parse("  done \"ok\" "))
+        assertEquals(Command.PointElement(2, "a b"), CommandParser.parse("point #2 \"a b\""))
+        assertEquals(Command.Point(1, 2, ""), CommandParser.parse("point 1 2"))
         assertEquals(Command.Wait(10_000), CommandParser.parse("wait 999999"))
     }
 

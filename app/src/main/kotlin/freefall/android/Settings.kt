@@ -33,6 +33,18 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("show_button", true)
         set(value) = prefs.edit().putBoolean("show_button", value).apply()
 
+    /** Ask the model about each tap the rules allow. Slower, and catches risky buttons with harmless names. */
+    var secondCheck: Boolean
+        get() = prefs.getBoolean("second_check", false)
+        set(value) = prefs.edit().putBoolean("second_check", value).apply()
+
+    /** Where the user dragged the floating button, in pixels from the right and top edges. */
+    var buttonPosition: Pair<Int, Int>?
+        get() = if (prefs.contains("button_x")) prefs.getInt("button_x", 0) to prefs.getInt("button_y", 0) else null
+        set(value) {
+            if (value != null) prefs.edit().putInt("button_x", value.first).putInt("button_y", value.second).apply()
+        }
+
     fun model(vendor: Vendor): String = prefs.getString("model_$vendor", null) ?: vendor.defaultModel
 
     fun baseUrl(vendor: Vendor): String =

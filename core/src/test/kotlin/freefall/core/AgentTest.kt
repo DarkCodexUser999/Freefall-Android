@@ -19,16 +19,20 @@ class AgentTest {
     private val said = mutableListOf<String>()
     private val questions = mutableListOf<String>()
     private val prompts = mutableListOf<String>()
+    private val points = mutableListOf<String>()
+    private var reply: String? = "the blue one"
     private var answer = true
     private var failure: String? = null
 
     private val device = object : Device {
         override fun observe() = screen
         override fun perform(command: Command, screen: Observation) = failure.also { if (it == null) performed += command }
+        override fun point(x: Int, y: Int, label: String) { points += "$x $y $label" }
     }
     private val host = object : Host {
         override fun status(text: String) = Unit
         override fun say(text: String) { said += text }
+        override fun ask(question: String): String? { questions += question; return reply }
         override fun confirm(question: String): Boolean { questions += question; return answer }
     }
 
@@ -42,7 +46,7 @@ class AgentTest {
         override fun cancel() = Unit
     }
 
-    private fun agent(planner: Planner?, dryRun: Boolean = false) = Agent(device, host, planner, Space.PIXELS, dryRun)
+    private fun agent(planner: Planner?, mode: Mode = Mode.DO, judge: RiskJudge? = null) = Agent(device, host, planner, Space.PIXELS, mode, judge)
 
     @Test fun runsLinesAndFinishes() {
         val out = agent(planner("type #3 \"cats\"\npress enter\n", "say \"Here\"\ndone \"Found cats\"")).run("find cats for me")
@@ -67,7 +71,7 @@ class AgentTest {
     }
 
     @Test fun dryRunTouchesNothing() {
-        val out = agent(planner("press #1\ndone \"planned\""), dryRun = true).run("write to Anna for me")
+        val out = agent(planner("press #1\ndone \"planned\""), mode = Mode.DRY_RUN).run("write to Anna for me")
         assertTrue(out.finished)
         assertTrue(performed.isEmpty() && questions.isEmpty())
     }
@@ -111,5 +115,52 @@ class AgentTest {
         assertTrue(agent(null).run("open Maps").finished)
         assertEquals(listOf(Command.Scroll(50, 500, 0, 500), Command.Open("maps")), performed)
         assertFalse(agent(null).run("open Maps and find a cafe").finished)
+    }
+
+    @Test fun anAnswerFromTheUserReachesTheModel() {
+        val out = agent(planner("ask \"Which one?\"\npress #2\n", "done \"ok\"")).run("pick a shirt for me")
+        assertTrue(out.finished)
+        assertTrue(performed.isEmpty()) // Lines written before the answer are not run.
+        assertTrue(prompts[1].contains("The user answered: the blue one"))
+    }
+
+    @Test fun noAnswerStopsTheTask() {
+        reply = null
+        assertFalse(agent(planner("ask \"Which one?\"\n")).run("pick a shirt for me").finished)
+    }
+
+    @Test fun guideNeverTouchesThePhone() {
+        val out = agent(planner("press #2\nsay \"Tap Next.\"\npoint #2 \"here\"\npoint 5 900 \"then here\"\npoint 5 9000 \"nowhere\""), Mode.GUIDE)
+            .run("scroll down")
+        assertEquals(Outcome(true, "Tap Next."), out)
+        assertEquals(listOf("50 150 here", "5 900 then here"), points)
+        assertTrue(performed.isEmpty())
+    }
+
+    @Test fun theSecondCheckAsksUnlessItHearsNo() {
+        answer = false
+        for ((verdict, asked) in listOf("No." to 0, "yes" to 1, "no idea" to 1, "" to 1)) {
+            questions.clear()
+            agent(planner("press #2\n", "done \"ok\""), judge = RiskJudge(planner(verdict))).run("go through the wizard")
+            assertEquals(verdict, asked, questions.size)
+        }
+    }
+
+    @Test fun aReplyCutOffAfterTheTurnEndedIsFine() {
+        var turn = 0
+        val p = object : Planner {
+            override fun stream(system: String, user: String, jpegBase64: String?, onText: (String) -> Unit) {
+                if (turn++ > 0) return onText("done \"ok\"")
+                onText("press #2\n")
+                throw IOException("cut off")
+            }
+            override fun cancel() = Unit
+        }
+        assertTrue(agent(p).run("go through the wizard").finished)
+    }
+
+    @Test fun earlierRequestsAreInThePrompt() {
+        Agent(device, host, planner("done \"ok\""), Space.PIXELS, earlier = listOf(Exchange("call Anna", "Done."))).run("and message her too")
+        assertTrue(prompts[0].contains("\"call Anna\" -> Done."))
     }
 }

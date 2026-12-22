@@ -2,14 +2,19 @@ package freefall.android
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import freefall.core.Agent
+import freefall.core.Exchange
 import freefall.core.Host
 import freefall.core.HttpPlanner
+import freefall.core.Mode
 import freefall.core.Outcome
+import freefall.core.RiskJudge
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -23,6 +28,8 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
 
     private var agent: Agent? = null
     private var question: Question? = null
+    private var replying: Reply? = null
+    private val earlier = ArrayDeque<Pair<Long, Exchange>>()
     @Volatile private var ownTouchUntil = 0L
 
     private class Question {
@@ -30,15 +37,28 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         @Volatile var yes = false
     }
 
+    private class Reply {
+        val given = CountDownLatch(1)
+        @Volatile var text: String? = null
+    }
+
     override fun onServiceConnected() {
         settings = Settings(this)
-        bar = Bar(this, this)
+        bar = Bar(this, settings, this)
         voice = Voice(this, this)
         instance = this
         refreshButton()
     }
 
     fun refreshButton() = if (settings.showButton) bar.attach() else bar.detach()
+
+    fun openFromTile() {
+        // Close the panel first, or the task would start on it.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+        else performGlobalAction(GLOBAL_ACTION_BACK)
+        bar.attach()
+        if (agent == null) bar.open()
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
 
@@ -52,32 +72,48 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         return super.onUnbind(intent)
     }
 
-    override fun submit(text: String) {
+    override fun submit(text: String, guide: Boolean) {
         if (agent != null) return
+        bar.clearMarks()
         voice.quiet()
         val config = settings.config()
         // Instant commands work without a model, so a missing one is only reported when a task needs it.
         val problem = config.problem()
             ?: if (settings.consented(config.vendor)) null else "Open Freefall and agree to what is sent to ${config.vendor.title} first."
         val planner = if (problem == null) HttpPlanner(config) else null
-        val task = Agent(PhoneDevice(this, touches), host, planner, config.space, settings.dryRun)
+        val mode = when {
+            guide -> Mode.GUIDE
+            settings.dryRun -> Mode.DRY_RUN
+            else -> Mode.DO
+        }
+        val judge = if (planner != null && settings.secondCheck) RiskJudge(HttpPlanner(config)) else null
+        val task = Agent(PhoneDevice(this, touches), host, planner, config.space, mode, judge, recent())
         agent = task
         bar.working("Starting…")
         thread(name = "freefall-task") {
             val outcome = try {
                 task.run(text)
             } catch (e: RuntimeException) {
-                android.util.Log.e("Freefall", "task failed", e)
+                Log.e("Freefall", "task failed", e)
                 Outcome(false, "Something went wrong, so I stopped.")
             }
-            main.post { finish(task, if (planner == null && !outcome.finished && !task.stopped) problem!! else outcome.message) }
+            main.post { finish(task, text, if (planner == null && !outcome.finished && !task.stopped) problem!! else outcome.message) }
         }
     }
 
-    private fun finish(task: Agent, message: String) {
+    /** Kept in memory only, for ten minutes. */
+    private fun recent(): List<Exchange> {
+        val oldest = SystemClock.elapsedRealtime() - REMEMBER_MS
+        while (earlier.isNotEmpty() && (earlier.size > 3 || earlier.first().first < oldest)) earlier.removeFirst()
+        return earlier.map { it.second }
+    }
+
+    private fun finish(task: Agent, request: String, message: String) {
         if (agent !== task) return
         agent = null
         question = null
+        replying = null
+        earlier.addLast(SystemClock.elapsedRealtime() to Exchange(request, message))
         bar.result(message)
         if (settings.speak && !task.stopped) voice.speak(message)
     }
@@ -87,6 +123,8 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     override fun stop() {
         agent?.stop()
         answer(false)
+        replying?.given?.countDown()
+        replying = null
         voice.cancel()
         voice.quiet()
         if (agent == null) bar.close()
@@ -101,20 +139,34 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     }
 
     /** Your input wins: touching the phone while Freefall works stops it. */
-    override fun touchedOutside() {
-        if (agent == null || question != null || SystemClock.uptimeMillis() < ownTouchUntil) return
+    override fun touchedOutside(at: Long) {
+        if (agent == null) {
+            bar.clearMarks()
+            return
+        }
+        if (question != null || replying != null || at < ownTouchUntil) return
+        Log.i("Freefall", "stopped by a touch at $at, own touches until $ownTouchUntil")
         stop()
     }
 
     override fun hearing(partial: String) = bar.working(partial.ifBlank { "Listening…" })
 
-    override fun heard(text: String) = submit(text)
+    override fun heard(text: String) = if (replying != null) reply(text) else submit(text, guide = false)
 
-    override fun failed(reason: String) = bar.result(reason)
+    override fun failed(reason: String) = if (replying != null) bar.askForReply(reason) else bar.result(reason)
+
+    override fun reply(text: String) {
+        replying?.let {
+            it.text = text
+            it.given.countDown()
+        }
+        replying = null
+        bar.working("Thanks, carrying on…")
+    }
 
     private val host = object : Host {
         override fun status(text: String) {
-            main.post { if (agent != null && question == null) bar.working(text) }
+            main.post { if (agent != null && question == null && replying == null) bar.working(text) }
         }
 
         override fun say(text: String) {
@@ -142,6 +194,23 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
             ownTouchUntil = SystemClock.uptimeMillis() + OWN_TOUCH_MS
             return asked.yes
         }
+
+        override fun ask(question: String): String? {
+            val waiting = Reply()
+            main.post {
+                if (agent == null || agent?.stopped == true) {
+                    waiting.given.countDown()
+                } else {
+                    replying = waiting
+                    bar.askForReply(question)
+                    if (settings.speak) voice.speak(question)
+                }
+            }
+            waiting.given.await(REPLY_SECONDS, TimeUnit.SECONDS)
+            main.post { if (replying === waiting) replying = null }
+            ownTouchUntil = SystemClock.uptimeMillis() + OWN_TOUCH_MS
+            return waiting.text
+        }
     }
 
     private val touches = object : PhoneDevice.GestureGuard {
@@ -158,6 +227,8 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
             ownTouchUntil = SystemClock.uptimeMillis() + OWN_TOUCH_MS
             onMain { bar.passThrough(false) }
         }
+
+        override fun mark(x: Float, y: Float, label: String) = onMain { bar.mark(x, y, label) }
     }
 
     private fun onMain(work: () -> Unit) {
@@ -171,6 +242,8 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
 
     companion object {
         private const val CONFIRM_SECONDS = 60L
+        private const val REPLY_SECONDS = 300L
+        private const val REMEMBER_MS = 10 * 60_000L
         private const val OWN_TOUCH_MS = 400L
         private const val WINDOW_UPDATE_MS = 60L
         private const val READING_MS = 1200L

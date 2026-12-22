@@ -5,6 +5,8 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -21,6 +23,7 @@ import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import freefall.core.MakerHelp
 import freefall.core.ModelConfig
 import freefall.core.Vendor
 
@@ -76,12 +79,22 @@ class MainActivity : Activity() {
 
         add(text("3. How it behaves", 19f), 28)
         add(toggle("Dry run: show the steps but do nothing", settings.dryRun) { settings.dryRun = it })
+        add(toggle("Second check: ask the model about each tap first (slower, safer)", settings.secondCheck) { settings.secondCheck = it })
         add(toggle("Read replies aloud", settings.speak) { settings.speak = it })
         add(toggle("Show the floating button", settings.showButton) {
             settings.showButton = it
             FreefallService.instance?.refreshButton()
         })
-        add(text("Try \"scroll down\" or \"open Settings\" first: short commands like these need no model.", 15f), 20)
+
+        add(text("4. Keep it running on this phone", 19f), 28)
+        MakerHelp.steps(Build.MANUFACTURER).forEachIndexed { i, step -> add(text("${i + 1}. $step", 15f)) }
+        add(button("Open Freefall's app info") {
+            startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        })
+
+        add(text("5. Try it", 19f), 28)
+        add(text("Tap the floating button, or add the Freefall tile to your Quick Settings. Go does the task. Explain shows you how, without touching anything.", 15f))
+        add(text("Try \"scroll down\" or \"open Settings\" first: short commands like these need no model.", 15f))
 
         setContentView(ScrollView(this).apply {
             addView(page)
@@ -93,8 +106,25 @@ class MainActivity : Activity() {
         })
     }
 
+    /** The service connects a moment after the user turns it on, often while this page is already in front. */
+    private val refresh = object : Runnable {
+        override fun run() {
+            showAccess()
+            access.postDelayed(this, 1000)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        refresh.run()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        access.removeCallbacks(refresh)
+    }
+
+    private fun showAccess() {
         access.text = if (FreefallService.instance != null) "✓ Control is on." else "Turn on Freefall in the list of installed apps."
         val allowed = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         microphone.text = if (allowed) "✓ The microphone is allowed." else "The microphone is only needed for talking."

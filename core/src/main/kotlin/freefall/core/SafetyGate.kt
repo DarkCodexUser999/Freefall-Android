@@ -12,8 +12,8 @@ sealed interface Verdict {
 /**
  * Decides whether a command runs, asks the user first, or never runs.
  *
- * Freefall scores risk with a second model and keeps a floor of rules under it.
- * This port has the rules only, so it asks whenever it cannot tell what a tap lands on.
+ * These are fixed rules, so they hold whatever a model says, and they ask whenever it is unclear
+ * what a tap lands on. A [RiskJudge] can add questions on top; it can never remove one.
  */
 class SafetyGate(private val task: String) {
     /** The field the last line typed into: it has the focus now, whatever the screen said before. */
@@ -22,6 +22,16 @@ class SafetyGate(private val task: String) {
     fun ran(command: Command, screen: Observation) {
         typedInto = if (command is Command.TypeInto) screen.element(command.id) else null
     }
+
+    /** What a tap or drag lands on, for the optional second opinion. Null when there is nothing to judge. */
+    fun target(command: Command, screen: Observation): Element? = when (command) {
+        is Command.Click -> screen.at(command.x, command.y)
+        is Command.DoubleTap -> screen.at(command.x, command.y)
+        is Command.LongPress -> screen.at(command.x, command.y)
+        is Command.Drag -> screen.at(command.x1, command.y1)
+        is Command.PressElement -> screen.element(command.id)
+        else -> null
+    }?.takeIf { !it.editable }
 
     fun check(command: Command, screen: Observation): Verdict = when (command) {
         is Command.Click -> tap(screen.at(command.x, command.y), screen)

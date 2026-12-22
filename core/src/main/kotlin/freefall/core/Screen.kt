@@ -57,6 +57,7 @@ enum class Space {
             is Command.Click -> Command.Click(px(c.x), py(c.y))
             is Command.DoubleTap -> Command.DoubleTap(px(c.x), py(c.y))
             is Command.LongPress -> Command.LongPress(px(c.x), py(c.y))
+            is Command.Point -> c.copy(x = px(c.x), y = py(c.y))
             is Command.Drag -> Command.Drag(px(c.x1), py(c.y1), px(c.x2), py(c.y2))
             is Command.Scroll -> Command.Scroll(px(c.x), py(c.y), x(c.dx), y(c.dy))
             else -> c

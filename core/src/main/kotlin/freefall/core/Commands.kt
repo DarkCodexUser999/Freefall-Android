@@ -14,12 +14,18 @@ sealed interface Command {
     data class Open(val target: String) : Command
     data class Wait(val ms: Long) : Command
     data class Say(val text: String) : Command
+    data class Ask(val question: String) : Command
+    data class Point(val x: Int, val y: Int, val label: String) : Command
+    data class PointElement(val id: Int, val label: String) : Command
     data class Note(val text: String) : Command
     data class Done(val summary: String) : Command
 
     /** Changes something on the phone, so it passes the safety gate and needs a fresh look afterwards. */
     val acts: Boolean
-        get() = this !is Wait && this !is Say && this !is Note && this !is Done
+        get() = when (this) {
+            is Wait, is Say, is Ask, is Note, is Done, is Point, is PointElement -> false
+            else -> true
+        }
 }
 
 enum class Key { BACK, HOME, RECENTS, NOTIFICATIONS, ENTER }
@@ -58,10 +64,20 @@ object CommandParser {
             "open" -> Command.Open(quoted(rest, line).ifBlank { throw BadCommand("open needs a name") })
             "wait" -> Command.Wait(ints(rest, 1, line)[0].toLong().coerceIn(0, MAX_WAIT_MS))
             "say", "answer" -> Command.Say(quoted(rest, line))
+            "ask" -> Command.Ask(quoted(rest, line).ifBlank { throw BadCommand("ask needs a question") })
+            "point" -> point(rest, line)
             "note" -> Command.Note(quoted(rest, line))
             "done" -> Command.Done(if (rest.isEmpty()) "" else quoted(rest, line))
             else -> throw BadCommand("unknown command: ${line.take(60)}")
         }
+    }
+
+    private fun point(rest: String, line: String): Command {
+        val quote = rest.indexOf('"')
+        val target = (if (quote < 0) rest else rest.substring(0, quote)).trim()
+        val label = if (quote < 0) "" else quoted(rest.substring(quote), line)
+        if (target.startsWith("#")) return Command.PointElement(element(target, line), label)
+        return ints(target, 2, line).let { Command.Point(it[0], it[1], label) }
     }
 
     private fun typed(rest: String, line: String): String {

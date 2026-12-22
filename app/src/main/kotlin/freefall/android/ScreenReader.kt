@@ -25,6 +25,7 @@ class ScreenReader(private val service: AccessibilityService) {
         val covered = mutableListOf<Rect>()
         var front: AccessibilityNodeInfo? = null
         var dialog: String? = null
+        var title = ""
 
         // Front to back. A control hidden behind a window in front of it is left out.
         for (window in service.windows.sortedByDescending { it.layer }) {
@@ -38,7 +39,10 @@ class ScreenReader(private val service: AccessibilityService) {
             // The status and navigation bars.
             if (window.type == AccessibilityWindowInfo.TYPE_SYSTEM && bounds.height() < screen.height() / 4) continue
             val root = window.root ?: continue
-            if (front == null || window.isActive) front = root
+            if (front == null || window.isActive) {
+                front = root
+                title = window.title?.toString().orEmpty()
+            }
             if (dialog == null && bounds.height() < screen.height() * 9 / 10) dialog = texts(root, 40).joinToString(" ")
             walk(root, 0) { node ->
                 if (elements.size >= MAX_ELEMENTS) return@walk
@@ -52,7 +56,7 @@ class ScreenReader(private val service: AccessibilityService) {
             covered += bounds
         }
         val packageName = front?.packageName?.toString().orEmpty()
-        return ScreenTree(appName(packageName), packageName, elements, nodes, dialog)
+        return ScreenTree(appName(packageName, title), packageName, elements, nodes, dialog)
     }
 
     private fun walk(node: AccessibilityNodeInfo, depth: Int, visit: (AccessibilityNodeInfo) -> Unit) {
@@ -132,10 +136,11 @@ class ScreenReader(private val service: AccessibilityService) {
         }
     }
 
-    private fun appName(packageName: String): String = runCatching {
+    /** Android hides the names of apps without a launcher icon, so the window title stands in. */
+    private fun appName(packageName: String, title: String): String = runCatching {
         val pm = service.packageManager
         pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
-    }.getOrDefault(packageName.ifBlank { "the screen" })
+    }.getOrDefault(title.ifBlank { packageName }.ifBlank { "the screen" })
 
     private companion object {
         const val MAX_ELEMENTS = 120

@@ -43,6 +43,9 @@ class PhoneDevice(
     interface GestureGuard {
         fun before(x: Float, y: Float)
         fun after()
+
+        /** Guide mode: show the user a place on the screen. */
+        fun mark(x: Float, y: Float, label: String)
     }
 
     private val reader = ScreenReader(service)
@@ -89,6 +92,8 @@ class PhoneDevice(
         }
     }
 
+    override fun point(x: Int, y: Int, label: String) = gestures.mark(x / scale, y / scale, label)
+
     /** The control may have moved or changed while the model was writing or the user was deciding. */
     private fun element(id: Int, act: (AccessibilityNodeInfo) -> String?): String? {
         val seen = tree ?: return CHANGED
@@ -111,10 +116,15 @@ class PhoneDevice(
     private fun press(node: AccessibilityNodeInfo): String? {
         val box = Rect().also(node::getBoundsInScreen)
         if (box.isEmpty) return CHANGED
-        if (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+        if (node.isClickable) {
+            // Android reports even this as a touch outside our bar, so it has to be marked as ours too.
             gestures.before(box.exactCenterX(), box.exactCenterY())
-            gestures.after()
-            return null
+            val clicked = try {
+                node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            } finally {
+                gestures.after()
+            }
+            if (clicked) return null
         }
         return gesture(box.exactCenterX(), box.exactCenterY(), tap(box.exactCenterX(), box.exactCenterY()))
     }
@@ -237,7 +247,8 @@ class PhoneDevice(
         repeat(10) {
             Thread.sleep(200)
             val next = reader.read(screen)
-            if (next.signature == last.signature && next.packageName == last.packageName) return next
+            // Between two apps there is briefly nothing at all. That is not a settled screen.
+            if (next.elements.isNotEmpty() && next.signature == last.signature && next.packageName == last.packageName) return next
             last = next
         }
         return last

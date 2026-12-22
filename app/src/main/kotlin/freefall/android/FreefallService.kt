@@ -6,12 +6,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import freefall.core.Agent
 import freefall.core.Exchange
 import freefall.core.Host
@@ -95,7 +97,14 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         if (agent == null) bar.open()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    /** Only windows coming and going: no typing, no text. */
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) bar.keyboardMoved()
+        else if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName != packageName) bar.screenChanged()
+    }
+
+    override fun keyboardTop(): Int? =
+        windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }?.let { Rect().also(it::getBoundsInScreen).top }
 
     override fun onInterrupt() = Unit
 
@@ -148,7 +157,9 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
                 Outcome(false, "Something went wrong, so I stopped.")
             }
             Log.i("Freefall", task.timing.toString())
-            main.post { finish(task, text, if (planner == null && !outcome.finished && !task.stopped) problem!! else outcome.message) }
+            main.post {
+                finish(task, text, if (planner == null && !outcome.finished && !task.stopped) Outcome(false, problem!!) else outcome)
+            }
         }
     }
 
@@ -159,16 +170,16 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         return earlier.map { it.second }
     }
 
-    private fun finish(task: Agent, request: String, message: String) {
+    private fun finish(task: Agent, request: String, outcome: Outcome) {
         if (agent !== task) return
         agent = null
         question = null
         replying = null
-        earlier.addLast(SystemClock.elapsedRealtime() to Exchange(request, message))
+        earlier.addLast(SystemClock.elapsedRealtime() to Exchange(request, outcome.message))
         if (task.timing.turns > 0) settings.lastTiming = task.timing.toString()
         if (!awake) return
-        bar.result(message)
-        if (aloud && !task.stopped) voice.speak(message.lines().filter { it !in said }.joinToString("\n"))
+        bar.result(outcome.message)
+        if (aloud && !task.stopped) voice.speak(outcome.message.lines().filter { it !in said }.joinToString("\n"))
     }
 
     override fun talk() {
@@ -199,7 +210,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     /** Your input wins: touching the phone while Freefall works stops it. */
     override fun touchedOutside(at: Long) {
         if (agent == null) {
-            bar.clearMarks()
+            if (at >= ownTouchUntil) bar.touchedOutside()
             return
         }
         if (question != null || replying != null || at < ownTouchUntil) return

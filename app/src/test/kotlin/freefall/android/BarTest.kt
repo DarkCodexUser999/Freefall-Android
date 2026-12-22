@@ -3,6 +3,7 @@ package freefall.android
 import android.content.Context
 import android.os.Looper
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -26,10 +27,12 @@ import org.robolectric.shadows.ShadowWindowManagerImpl
 class BarTest {
     private val context: Context = RuntimeEnvironment.getApplication()
     private val calls = mutableListOf<String>()
+    private val settings = Settings(context)
+    private var keyboard: Int? = null
     private lateinit var bar: Bar
 
     @Before fun setUp() {
-        bar = Bar(context, Settings(context), object : Bar.Actions {
+        bar = Bar(context, settings, object : Bar.Actions {
             override fun submit(text: String, guide: Boolean) { calls += if (guide) "explain $text" else "do $text" }
             override fun reply(text: String) { calls += "reply $text" }
             override fun talk() { calls += "talk" }
@@ -38,86 +41,123 @@ class BarTest {
             override fun stop() { calls += "stop" }
             override fun answer(yes: Boolean) { calls += "answer $yes" }
             override fun touchedOutside(at: Long) { calls += "outside" }
+            override fun keyboardTop() = keyboard
         })
         bar.attach()
     }
 
     private fun windows() = (shadowOf(context.getSystemService(WindowManager::class.java)) as ShadowWindowManagerImpl).views
-    private fun root() = windows().first()
+    private fun window(title: String) = windows().first { params(it).title == title }
+    private fun params(v: View) = v.layoutParams as WindowManager.LayoutParams
+    private fun root() = window("Freefall")
     private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
     private fun shown(v: View): Boolean = v.visibility == View.VISIBLE && (v.parent as? View)?.let(::shown) ?: true
-    private fun visibleTexts() = all(root()).filterIsInstance<TextView>().filter { it !is EditText && shown(it) }.map { it.text.toString() }
-    private fun tap(text: String) = all(root()).filterIsInstance<TextView>().first { shown(it) && it.text.toString() == text }.performClick()
+    private fun buttons() = all(root()).filter { it.hasOnClickListeners() && shown(it) && it !is EditText }
+    private fun names() = buttons().map { it.contentDescription.toString() }
+    private fun texts() = all(root()).filterIsInstance<TextView>().filter { it !is EditText && shown(it) }.map { it.text.toString() }
+    private fun tap(name: String) = buttons().first { it.contentDescription == name }.performClick()
     private fun type(text: String) = all(root()).filterIsInstance<EditText>().single().setText(text)
-    private fun takesKeyboard() =
-        (root().layoutParams as WindowManager.LayoutParams).flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0
-    private fun takesTouches() =
-        (root().layoutParams as WindowManager.LayoutParams).flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE == 0
+    private fun flag(flag: Int) = params(root()).flags and flag != 0
+    private fun takesKeyboard() = !flag(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+    private fun resting() = names() == listOf("Open Freefall")
 
-    @Test fun goAndExplain() {
-        assertEquals(listOf("◢"), visibleTexts())
+    @Test fun goAndShowMeHow() {
+        assertTrue(resting())
         assertFalse(takesKeyboard())
-        bar.open()
+        tap("Open Freefall")
         assertTrue(takesKeyboard())
-        type("open maps"); tap("Go")
-        type("where is wifi"); tap("Explain")
-        type("  "); tap("Go")
-        assertEquals(listOf("opened", "do open maps", "explain where is wifi"), calls)
+        assertEquals(listOf("Talk"), names())
+        type("open maps")
+        assertEquals(listOf("Show me how", "Go"), names())
+        tap("Go")
+        type("where is wifi"); tap("Show me how")
+        type("  "); tap("Talk")
+        assertEquals(listOf("opened", "do open maps", "explain where is wifi", "talk"), calls)
     }
 
     @Test fun questions() {
-        bar.ask("Send it?")
-        assertEquals(listOf("Send it?", "No", "Yes"), visibleTexts())
+        bar.ask("Tap \"OK\"? The dialog says: Delete 3 photos")
+        assertEquals(listOf("Tap \"OK\"?", "The dialog says: Delete 3 photos"), texts())
+        assertEquals(listOf("No", "Yes"), names())
         assertFalse(takesKeyboard())
-        tap("Yes")
+        tap("Yes"); tap("No")
         bar.askForReply("Which one?")
         assertTrue(takesKeyboard())
-        type("the blue one"); tap("Send")
-        assertEquals(listOf("answer true", "reply the blue one"), calls)
+        type("the blue one"); tap("Go")
+        assertEquals(listOf("answer true", "answer false", "reply the blue one"), calls)
     }
 
-    @Test fun listeningHasADoneButton() {
-        bar.listening("open maps")
-        assertEquals(listOf("open maps", "Cancel", "Done"), visibleTexts())
-        assertFalse(takesKeyboard())
-        tap("Done")
-        assertEquals(listOf("done talking"), calls)
+    @Test fun listening() {
+        bar.listening("open YouTube and search for cats")
+        assertEquals(listOf("… search for cats"), texts())
+        assertEquals(listOf("Cancel", "Done talking"), names())
+        bar.touchedOutside()
+        assertEquals(listOf("Cancel", "Done talking"), names())
+        tap("Done talking"); tap("Cancel")
+        assertEquals(listOf("done talking", "stop"), calls)
     }
 
-    @Test fun aResultGivesTheKeyboardBack() {
+    @Test fun workingIsOneStopButton() {
         bar.open()
         bar.working("Tapping")
-        assertEquals(listOf("Tapping", "Stop"), visibleTexts())
+        assertEquals(listOf("Stop. Tapping"), names())
+        assertTrue(flag(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON))
         bar.result("Done.")
         assertFalse(takesKeyboard())
-        assertTrue("Done." in visibleTexts())
+        assertFalse(flag(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON))
+        assertEquals(listOf("Done."), texts())
+    }
+
+    @Test fun aTouchElsewhereClosesIt() {
+        bar.open(); type("half a requ")
+        keyboard = 500
+        bar.keyboardMoved()
+        bar.touchedOutside() // Android also reports touches on the keyboard.
+        assertFalse(resting())
+        assertEquals(500, params(window("Freefall curtain")).height)
+        keyboard = null
+        bar.touchedOutside()
+        assertTrue(resting())
+        bar.open()
+        assertEquals(listOf("Show me how", "Go"), names()) // The half-typed request is still there.
+        root().dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+        assertTrue(resting())
     }
 
     @Test fun gesturesPassThroughTheBar() {
         bar.passThrough(true)
-        assertFalse(takesTouches())
+        assertTrue(flag(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE))
         bar.passThrough(false)
-        assertTrue(takesTouches())
+        assertFalse(flag(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE))
     }
 
-    @Test fun markersComeAndGo() {
+    @Test fun markersStayWhileTheUserFollowsThem() {
         val before = windows().size
         bar.mark(10f, 10f, "Tap here")
         bar.mark(500f, 300f, "")
         assertEquals(listOf("1  Tap here", "2"), windows().drop(before).map { (it as TextView).text.toString() })
-        bar.clearMarks()
+        bar.result("Tap the first row.")
+        assertEquals(Gravity.BOTTOM, params(root()).gravity and Gravity.VERTICAL_GRAVITY_MASK) // Out of their way.
+        bar.touchedOutside()
+        assertEquals(before + 2, windows().size)
+        tap("Close")
         assertEquals(before, windows().size)
+        assertEquals(Gravity.TOP, params(root()).gravity and Gravity.VERTICAL_GRAVITY_MASK)
         bar.detach()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(0, windows().size)
     }
 
-    @Test fun theAnswerMovesOutOfTheWayOfItsMarkers() {
-        fun atBottom() = (root().layoutParams as WindowManager.LayoutParams).gravity and Gravity.BOTTOM == Gravity.BOTTOM
-        bar.mark(10f, 10f, "Tap here")
-        bar.result("Tap the first row.")
-        assertTrue(atBottom())
+    @Test fun opensTowardsTheMiddleOfTheScreen() {
+        val screen = context.resources.displayMetrics.widthPixels
+        fun side() = params(root()).gravity and Gravity.HORIZONTAL_GRAVITY_MASK
+        bar.open()
+        assertEquals(Gravity.RIGHT, side())
         bar.close()
-        assertFalse(atBottom())
+        settings.buttonPosition = screen - 48 to 100 // At the left edge.
+        bar.open()
+        assertEquals(Gravity.LEFT, side())
+        assertTrue(params(root()).x >= 0)
+        assertTrue(params(root()).x + params(root()).width <= screen)
     }
 }

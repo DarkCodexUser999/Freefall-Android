@@ -1,0 +1,14 @@
+.gradle/
+build/
+local.properties
+.idea/
+.kotlin/
+*.jks
+*.p12
+
+# Secrets and personal files. Never commit these.
+.env
+.env.*
+*.keystore
+keystore.properties
+CLAUDE.local.md

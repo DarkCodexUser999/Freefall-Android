@@ -1,0 +1,117 @@
+package freefall.core
+
+import java.net.URI
+import java.text.Normalizer
+
+sealed interface Verdict {
+    data object Allow : Verdict
+    data class Confirm(val question: String) : Verdict
+    data class Deny(val reason: String) : Verdict
+}
+
+/**
+ * Decides whether a command runs, asks the user first, or never runs.
+ *
+ * Freefall scores risk with a second model and keeps a floor of rules under it.
+ * This port has the rules only, so it asks whenever it cannot tell what a tap lands on.
+ */
+class SafetyGate(private val task: String) {
+    /** The field the last line typed into: it has the focus now, whatever the screen said before. */
+    private var typedInto: Element? = null
+
+    fun ran(command: Command, screen: Observation) {
+        typedInto = if (command is Command.TypeInto) screen.element(command.id) else null
+    }
+
+    fun check(command: Command, screen: Observation): Verdict = when (command) {
+        is Command.Click -> tap(screen.at(command.x, command.y), screen)
+        is Command.DoubleTap -> tap(screen.at(command.x, command.y), screen)
+        is Command.LongPress -> tap(screen.at(command.x, command.y), screen)
+        is Command.PressElement -> screen.element(command.id)?.let { tap(it, screen) } ?: unknownElement(command.id)
+        is Command.Drag -> drag(command, screen)
+        is Command.TypeInto -> screen.element(command.id)?.let { type(it) } ?: unknownElement(command.id)
+        is Command.Type -> type(screen.focused())
+        is Command.Press -> if (command.key == Key.ENTER) enter(screen) else Verdict.Allow
+        is Command.Open -> open(command.target)
+        else -> Verdict.Allow
+    }
+
+    private fun unknownElement(id: Int) = Verdict.Deny("there is no element #$id on this screen")
+
+    private fun tap(target: Element?, screen: Observation): Verdict {
+        if (target == null || target.label.isBlank()) {
+            if (target?.editable == true) return Verdict.Allow
+            return Verdict.Confirm("Tap something I can't identify in ${screen.app}?")
+        }
+        if (target.editable) return Verdict.Allow
+        if (Risk.risky(target.label)) return Verdict.Confirm("Tap \"${short(target.label)}\" in ${screen.app}?")
+        val dialog = screen.dialogText
+        if (dialog != null && Risk.risky(dialog) && !Risk.backsOut(target.label)) {
+            return Verdict.Confirm("Tap \"${short(target.label)}\"? The dialog says: ${short(dialog)}")
+        }
+        return Verdict.Allow
+    }
+
+    private fun drag(c: Command.Drag, screen: Observation): Verdict {
+        val risky = listOfNotNull(screen.at(c.x1, c.y1), screen.at(c.x2, c.y2)).firstOrNull { Risk.risky(it.label) }
+        return if (risky == null) Verdict.Allow
+        else Verdict.Confirm("Drag on \"${short(risky.label)}\" in ${screen.app}?")
+    }
+
+    private fun type(field: Element?): Verdict = when {
+        field == null -> Verdict.Deny("no text field is focused; tap one first")
+        !field.editable -> Verdict.Deny("that element is not a text field")
+        field.password -> Verdict.Deny("password fields are for the user to fill in; ask with say")
+        else -> Verdict.Allow
+    }
+
+    private fun enter(screen: Observation): Verdict =
+        if ((typedInto ?: screen.focused())?.search == true) Verdict.Allow
+        else Verdict.Confirm("Press Enter in ${screen.app}? It may send what is typed.")
+
+    private fun open(target: String): Verdict {
+        if (!Links.looksLikeLink(target)) return Verdict.Allow
+        val uri = Links.parse(target) ?: return Verdict.Deny("only https links and mail drafts can be opened")
+        // A link can carry text off the phone, so one the user never mentioned asks first.
+        val carriesData = uri.rawQuery != null || uri.rawFragment != null || target.length > 100 || uri.scheme == "mailto"
+        val host = uri.host?.removePrefix("www.")
+        val mentioned = host != null && task.contains(host, ignoreCase = true)
+        return if (carriesData && !mentioned) Verdict.Confirm("Open ${target.take(200)}?") else Verdict.Allow
+    }
+
+    private fun short(text: String) = text.replace(Regex("\\s+"), " ").let { if (it.length > 90) it.take(90) + "…" else it }
+}
+
+object Links {
+    private val scheme = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")
+
+    fun looksLikeLink(target: String) = scheme.matches(target)
+
+    fun parse(target: String): URI? = runCatching { URI(target) }.getOrNull()?.takeIf {
+        (it.scheme.equals("https", true) && !it.host.isNullOrEmpty() && it.userInfo == null) ||
+            it.scheme.equals("mailto", true)
+    }
+}
+
+object Risk {
+    private val invisible = Regex("[\\p{Cf}\\p{Cc}&&[^\\n\\t]]")
+    private val marks = Regex("\\p{Mn}+")
+
+    /** A risk word in [text], read as is, without accents, and with lookalike letters taken as Latin. */
+    fun risky(text: String): Boolean {
+        val plain = invisible.replace(Normalizer.normalize(text, Normalizer.Form.NFKC), "").lowercase()
+        val bare = Normalizer.normalize(
+            marks.replace(Normalizer.normalize(plain, Normalizer.Form.NFD), ""),
+            Normalizer.Form.NFC,
+        )
+        return listOf(plain, bare, latin(plain), latin(bare)).any {
+            RiskWords.ENGLISH.containsMatchIn(it) ||
+                RiskWords.WORDS.containsMatchIn(it) ||
+                RiskWords.PLAIN.containsMatchIn(it)
+        }
+    }
+
+    fun backsOut(label: String) = RiskWords.BACKS_OUT.containsMatchIn(label.trim().lowercase())
+
+    private fun latin(text: String) = text.map { RiskWords.LOOKALIKES[it] ?: it }.joinToString("")
+}

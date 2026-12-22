@@ -1,0 +1,292 @@
+package freefall.android
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.app.KeyguardManager
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.hardware.display.DisplayManager
+import android.net.Uri
+import android.os.Bundle
+import android.util.Base64
+import android.util.DisplayMetrics
+import android.view.Display
+import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import freefall.core.Command
+import freefall.core.Device
+import freefall.core.DeviceException
+import freefall.core.Element
+import freefall.core.Key
+import freefall.core.Links
+import freefall.core.Observation
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.max
+
+/** Reads and operates the phone through the accessibility service. Runs on the agent's thread. */
+class PhoneDevice(
+    private val service: AccessibilityService,
+    private val gestures: GestureGuard,
+) : Device {
+    /** Lets taps pass through Freefall's own bar, and marks them as ours rather than the user's. */
+    interface GestureGuard {
+        fun before(x: Float, y: Float)
+        fun after()
+    }
+
+    private val reader = ScreenReader(service)
+    private var tree: ScreenTree? = null
+    private var scale = 1f
+
+    override fun observe(): Observation {
+        checkUnlocked()
+        val screen = screenSize()
+        val settled = settle(screen)
+        tree = settled
+        scale = minOf(1f, MAX_SIDE / max(screen.width(), screen.height()).toFloat())
+        val width = (screen.width() * scale).toInt()
+        val height = (screen.height() * scale).toInt()
+        val jpeg = screenshot()?.let { encode(it, width, height, settled) }
+        if (jpeg == null && settled.elements.isEmpty()) throw DeviceException("I can't see this screen.")
+        return Observation(width, height, jpeg, settled.app, settled.elements.map(::scaled), settled.dialogText)
+    }
+
+    override fun perform(command: Command, screen: Observation): String? {
+        checkUnlocked()
+        if (tree?.packageName == service.packageName && command !is Command.Open && command !is Command.Press) {
+            return "this is the Freefall app itself; open another app"
+        }
+        return when (command) {
+            is Command.Click -> at(command.x, command.y, screen) { x, y -> gesture(x, y, tap(x, y)) }
+            is Command.DoubleTap -> at(command.x, command.y, screen) { x, y -> gesture(x, y, tap(x, y), tap(x, y, start = 120)) }
+            is Command.LongPress -> at(command.x, command.y, screen) { x, y ->
+                gesture(x, y, tap(x, y, duration = ViewConfiguration.getLongPressTimeout() + 200L))
+            }
+            is Command.Drag -> at(command.x1, command.y1, screen) { x, y ->
+                gesture(x, y, stroke(x, y, command.x2 / scale, command.y2 / scale, 500))
+            }
+            is Command.Scroll -> scroll(command)
+            is Command.PressElement -> element(command.id) { press(it) }
+            is Command.TypeInto -> element(command.id) { type(it, command.text) }
+            is Command.Type -> {
+                val field = service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                if (field == null) "no text field is focused" else type(field, command.text)
+            }
+            is Command.Press -> key(command.key)
+            is Command.Open -> open(command.target)
+            else -> null
+        }
+    }
+
+    /** The control may have moved or changed while the model was writing or the user was deciding. */
+    private fun element(id: Int, act: (AccessibilityNodeInfo) -> String?): String? {
+        val seen = tree ?: return CHANGED
+        val node = seen.nodes[id] ?: return CHANGED
+        val before = seen.elements.first { it.id == id }
+        val screen = screenSize()
+        val now = reader.read(screen)
+        val same = now.elements.firstOrNull { now.nodes[it.id] == node }
+        if (!node.refresh() || now.packageName != seen.packageName || same == null || same.label != before.label) return CHANGED
+        return act(node)
+    }
+
+    private fun at(x: Int, y: Int, screen: Observation, act: (Float, Float) -> String?): String? {
+        val now = reader.read(screenSize())
+        val target = Observation(screen.width, screen.height, null, now.app, now.elements.map(::scaled)).at(x, y)
+        if (now.packageName != tree?.packageName || target?.label != screen.at(x, y)?.label) return CHANGED
+        return act(x / scale, y / scale)
+    }
+
+    private fun press(node: AccessibilityNodeInfo): String? {
+        val box = Rect().also(node::getBoundsInScreen)
+        if (box.isEmpty) return CHANGED
+        if (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            gestures.before(box.exactCenterX(), box.exactCenterY())
+            gestures.after()
+            return null
+        }
+        return gesture(box.exactCenterX(), box.exactCenterY(), tap(box.exactCenterX(), box.exactCenterY()))
+    }
+
+    private fun type(node: AccessibilityNodeInfo, text: String): String? {
+        if (!node.isEditable) return "that is not a text field"
+        if (node.isPassword) return "password fields are for the user to fill in"
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val arguments = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        }
+        return if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)) null
+        else "this field does not accept text"
+    }
+
+    private fun scroll(c: Command.Scroll): String? {
+        if (c.dx == 0 && c.dy == 0) return null
+        val screen = screenSize()
+        // Fingers drag the page, so moving down the page is a swipe up. Stay clear of the edges, which are system gestures.
+        val area = Rect(screen).apply { inset(screen.width() / 12, screen.height() / 10) }
+        val halfX = (c.dx / scale / 2).coerceIn(-area.width() / 2f, area.width() / 2f)
+        val halfY = (c.dy / scale / 2).coerceIn(-area.height() / 2f, area.height() / 2f)
+        val x = (c.x / scale).coerceIn(area.left + abs(halfX), area.right - abs(halfX))
+        val y = (c.y / scale).coerceIn(area.top + abs(halfY), area.bottom - abs(halfY))
+        return gesture(x + halfX, y + halfY, stroke(x + halfX, y + halfY, x - halfX, y - halfY, 350))
+    }
+
+    private fun key(key: Key): String? {
+        val done = when (key) {
+            Key.BACK -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            Key.HOME -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+            Key.RECENTS -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)
+            Key.NOTIFICATIONS -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
+            Key.ENTER -> service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                ?.performAction(AccessibilityAction.ACTION_IME_ENTER.id) ?: false
+        }
+        return if (done) null else "the ${key.name.lowercase()} key did not work here"
+    }
+
+    private fun open(target: String): String? {
+        if (Links.looksLikeLink(target)) {
+            val uri = Uri.parse(target)
+            val action = if (uri.scheme.equals("mailto", true)) Intent.ACTION_SENDTO else Intent.ACTION_VIEW
+            return start(Intent(action, uri))
+        }
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = service.packageManager.queryIntentActivities(launcher, 0)
+            .map { it.loadLabel(service.packageManager).toString() to it.activityInfo }
+        val name = target.trim()
+        val matches = listOf<(String) -> Boolean>(
+            { it.equals(name, true) },
+            { it.startsWith(name, true) },
+            { it.contains(name, true) },
+        ).firstNotNullOfOrNull { test -> apps.filter { test(it.first) }.distinctBy { it.second.packageName }.ifEmpty { null } }
+            ?: return "no app called \"$name\" is installed"
+        if (matches.size > 1) return "several apps match: " + matches.take(5).joinToString { it.first }
+        val app = matches.single().second
+        return start(launcher.setClassName(app.packageName, app.name))
+    }
+
+    private fun start(intent: Intent): String? = try {
+        service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        null
+    } catch (e: ActivityNotFoundException) {
+        "nothing on this phone can open that"
+    } catch (e: SecurityException) {
+        "Android did not allow opening that"
+    }
+
+    private fun tap(x: Float, y: Float, start: Long = 0, duration: Long = 60) =
+        GestureDescription.StrokeDescription(Path().apply { moveTo(x, y) }, start, duration)
+
+    private fun stroke(x1: Float, y1: Float, x2: Float, y2: Float, duration: Long) =
+        GestureDescription.StrokeDescription(Path().apply { moveTo(x1, y1); lineTo(x2, y2) }, 0, duration)
+
+    private fun gesture(x: Float, y: Float, vararg strokes: GestureDescription.StrokeDescription): String? {
+        val description = GestureDescription.Builder().apply { strokes.forEach(::addStroke) }.build()
+        val finished = CountDownLatch(1)
+        var completed = false
+        gestures.before(x, y)
+        try {
+            val sent = service.dispatchGesture(description, object : AccessibilityService.GestureResultCallback() {
+                override fun onCompleted(d: GestureDescription?) {
+                    completed = true
+                    finished.countDown()
+                }
+
+                override fun onCancelled(d: GestureDescription?) = finished.countDown()
+            }, null)
+            if (!sent) return "Android did not accept the touch"
+            finished.await(5, TimeUnit.SECONDS)
+        } finally {
+            gestures.after()
+        }
+        return if (completed) null else "the touch was interrupted"
+    }
+
+    private fun checkUnlocked() {
+        if (service.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+            throw DeviceException("The phone is locked, so I stopped.")
+        }
+    }
+
+    private fun screenSize(): Rect {
+        val display = service.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        @Suppress("DEPRECATION") // Still the way to get the size of the whole screen outside an activity.
+        val metrics = DisplayMetrics().also(display::getRealMetrics)
+        return Rect(0, 0, metrics.widthPixels, metrics.heightPixels)
+    }
+
+    private fun scaled(e: Element) = e.copy(
+        left = (e.left * scale).toInt(), top = (e.top * scale).toInt(),
+        right = (e.right * scale).toInt(), bottom = (e.bottom * scale).toInt(),
+    )
+
+    /** Waits until two reads in a row match, so the model never sees the middle of an animation. */
+    private fun settle(screen: Rect): ScreenTree {
+        Thread.sleep(300)
+        var last = reader.read(screen)
+        repeat(10) {
+            Thread.sleep(200)
+            val next = reader.read(screen)
+            if (next.signature == last.signature && next.packageName == last.packageName) return next
+            last = next
+        }
+        return last
+    }
+
+    /** Null when Android will not allow one, for example in a banking app that blocks screenshots. */
+    private fun screenshot(): Bitmap? {
+        repeat(3) { attempt ->
+            val done = CountDownLatch(1)
+            var bitmap: Bitmap? = null
+            var error = 0
+            service.takeScreenshot(Display.DEFAULT_DISPLAY, Executor(Runnable::run), object : AccessibilityService.TakeScreenshotCallback {
+                override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
+                    result.hardwareBuffer.use { buffer ->
+                        bitmap = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false)
+                    }
+                    done.countDown()
+                }
+
+                override fun onFailure(code: Int) {
+                    error = code
+                    done.countDown()
+                }
+            })
+            if (!done.await(5, TimeUnit.SECONDS)) return null
+            bitmap?.let { return it }
+            if (error != AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) return null
+            Thread.sleep(400L * (attempt + 1))
+        }
+        return null
+    }
+
+    private fun encode(full: Bitmap, width: Int, height: Int, tree: ScreenTree): String {
+        val small = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(small)
+        canvas.drawBitmap(full, null, Rect(0, 0, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
+        val black = Paint().apply { color = Color.BLACK }
+        tree.elements.filter { it.password }.map(::scaled).forEach {
+            canvas.drawRect(Rect(it.left, it.top, it.right, it.bottom), black)
+        }
+        full.recycle()
+        val out = ByteArrayOutputStream()
+        small.compress(Bitmap.CompressFormat.JPEG, 75, out)
+        small.recycle()
+        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }
+
+    private companion object {
+        const val MAX_SIDE = 1344
+        const val CHANGED = "the screen changed before I could act; look again"
+    }
+}

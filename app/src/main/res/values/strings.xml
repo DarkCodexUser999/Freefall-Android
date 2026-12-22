@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Freefall</string>
+    <string name="service_description">Lets Freefall read the screen, tap, scroll and type for you while it works on a task you gave it. During a task, the screen is sent to the AI model you chose in Freefall. It asks before sending, deleting or paying, and touching the screen stops it.</string>
+</resources>

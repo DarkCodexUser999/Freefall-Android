@@ -16,7 +16,10 @@ Python brain do not run on a phone. It is not affiliated with Freefall or OpenAI
 **Go** does the task. **Explain** shows you how instead: it answers and marks things on screen, and touches nothing.
 It remembers your last few requests for ten minutes, so "now do the same for Anna" works.
 
-"Scroll down", "go back" and "open Maps" need no model. **Dry run** shows the steps and does nothing.
+**Talk** waits through short pauses and starts when you have been quiet for two seconds, or when you tap **Done**. It then
+answers aloud.
+
+"Scroll down", "go back", "open Maps" and "search YouTube for cats" need no model. **Dry run** shows the steps and does nothing.
 
 ## Safety
 
@@ -24,8 +27,10 @@ It remembers your last few requests for ten minutes, so "now do the same for Ann
   search field, and when it cannot tell what it would tap. The check matches words in button names, so a risky
   button with an unusual name can get through: watch it work. **Second check** in settings also asks the model about each tap.
 - It never types into password fields, and blacks them out of screenshots.
-- Touching the screen stops it. So does **Stop**. It does not work on a locked phone.
-- During a task, screenshots, the text on screen and your request go to the model you chose, and nowhere else.
+- Touching the screen stops it. So does **Stop**. Turning the screen off stops it too, and hides
+  the button until you unlock the phone.
+- During a task, the text on screen, your request and sometimes a screenshot go to the model you chose, and nowhere else.
+  Opening the bar connects to that service ahead of time, without sending anything about you.
   Speech is turned into text by your phone's own speech service.
 - API keys are encrypted with the Android Keystore and left out of backups.
 

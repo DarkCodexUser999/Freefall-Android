@@ -35,6 +35,11 @@ Unix permissions, such as exFAT, use `sh gradlew ...`.
 - Left out of the original: always-on Live voice (a streaming connection per model vendor, and constant microphone and
   screen upload on a battery) and the MCP server (it lets desktop agents drive the app; no use on a phone yet).
 
+## Commits
+
+One commit per separate change, each one building and passing the tests. This repository is public: no keys, `.env`
+files, keystores or personal details, in any commit. Push every finished version, with README and change log up to date.
+
 ## Change log
 
 - 2026-12-22, cloud: 0.1.0, first version.
@@ -43,5 +48,10 @@ Unix permissions, such as exFAT, use `sh gradlew ...`.
   Fixed: 0.1.0 crashed as soon as the service was turned on (the bar was updated before it was added to the screen).
   Fixed: tasks stopped by themselves, because Android reports `ACTION_CLICK` as a touch outside our bar. Every tap must
   sit between `gestures.before()` and `after()`.
-  Tried on an Android 11 emulator with a scripted stand-in for the model. Not yet tried: a real phone, a real model,
-  voice, other Android versions.
+  Tried on an Android 11 emulator with a scripted stand-in for the model. Later used on a OnePlus with Gemini.
+- 2026-12-22, cloud: 0.3.0, after the first use on a real phone.
+  Faster: waits for the screen to react instead of a fixed time, pictures only when needed (`look` command), least
+  reasoning, early connection, YouTube and Google searches without a model. Setup shows where the last task's time went.
+  Busy servers (503) are asked again. Talk waits through pauses and has a Done button; spoken requests get spoken
+  replies, and a question can be answered by voice. The bar and any task go away with the screen.
+  Tried on an Android 11 emulator, voice only in tests. Not yet tried: any of this on a real phone or with a real model.

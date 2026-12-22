@@ -4,8 +4,8 @@
 
 An AI model can only read and write. To make it *do* things, a program runs a loop around it:
 
-1. **Look.** Take a screenshot and list the controls on screen.
-2. **Think.** Send both to the model with the user's request.
+1. **Look.** List the controls on screen, and take a screenshot if that list is not enough.
+2. **Think.** Send them to the model with the user's request.
 3. **Act.** Run the commands it writes back.
 4. Repeat until it writes `done`, up to 30 times.
 
@@ -20,7 +20,7 @@ You type "search settings for battery".
 | 1 | `Bar.kt` | The floating bar takes the text and hands it to the service. |
 | 2 | `FreefallService.kt` | Starts an `Agent` on its own thread, so the screen never freezes. |
 | 3 | `Instant.kt` | Is it a simple command like "scroll down"? Then no model is needed. This one is not. |
-| 4 | `ScreenReader.kt`, `PhoneDevice.kt` | Read the screen: a picture, and a list like `#4 item "Search settings"`. |
+| 4 | `ScreenReader.kt`, `PhoneDevice.kt` | Read the screen: a list like `#4 item "Search settings"`, and a picture if needed. |
 | 5 | `Prompt.kt`, `Planner.kt` | Build the message, send it, read the reply as it streams in. |
 | 6 | `Commands.kt` | Turn the line `open "Settings"` into a `Command.Open` object. |
 | 7 | `SafetyGate.kt` | Allow it, ask the user, or refuse. |
@@ -53,6 +53,26 @@ from the controls each app reports and not from fixed positions, so different sc
   written for a screen that is gone.
 - **Doubt means no.** No answer to a question, a broken connection in the second check, an unnamed button: each one stops
   or asks.
+
+## Where the time goes
+
+A task takes as long as its turns, and each turn is look + think + act. Measured on the setup screen after every task.
+
+- **Look.** Waits until the screen has reacted and then holds still, instead of a fixed pause (`PhoneDevice.settle`).
+  Pictures are slow to take, send and read, so they are only added when the list of controls says too little, after a
+  mistake, or when the model writes `look`.
+- **Think.** The largest part, and it happens on the model's servers. The app asks for as little reasoning as the model allows,
+  and connects while you are still typing.
+- **Fewer turns** beats faster turns. A YouTube search opens the results page directly: no model at all.
+
+A busy server (errors 500 to 504) is asked again up to three times, but only while nothing of the reply has arrived. After
+that, commands may already have run, and running them twice could send a message twice.
+
+## Knowing when you have finished talking
+
+Speech recognizers stop after a short silence that apps cannot reliably change. `Dictation.kt` strings several of their
+sessions together until there have been no new words for two seconds. It knows nothing about Android and is given the time
+as a number, so its tests need no waiting.
 
 ## Words worth knowing
 

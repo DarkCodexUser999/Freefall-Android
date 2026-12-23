@@ -447,6 +447,8 @@ class Bar(private val context: Context, private val settings: Settings, private 
         val oneLine = mode == Mode.LISTENING && hearing
         title.setSingleLine(oneLine)
         title.ellipsize = if (oneLine) TextUtils.TruncateAt.START else null
+        title.movementMethod = if (oneLine) null else ScrollingMovementMethod()
+        title.text = title.text.toString() // Android never shortens a text that was set while it could scroll.
         if (!oneLine) title.maxLines = 5
         cross.visible(mode in listOf(Mode.LISTENING, Mode.QUESTION, Mode.PROBLEM, Mode.TURN_OFF) || mode == Mode.RESULT && marks.isNotEmpty())
         cross.describe(if (mode == Mode.QUESTION || mode == Mode.TURN_OFF) "No" else if (mode == Mode.LISTENING) "Cancel" else "Close")

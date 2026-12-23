@@ -125,6 +125,13 @@ class VoiceTest {
         assertEquals(emptyList<String>(), events)
     }
 
+    @Test fun carriesOnWithoutAVoice() {
+        voice.speak("Two") { events += "then" }
+        shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()).onInitListener.onInit(TextToSpeech.ERROR)
+        pass(100)
+        assertEquals(listOf("then"), events)
+    }
+
     @Test fun speaksInOrderAndThenCarriesOn() {
         voice.speak("One"); voice.speak("Two") { events += "then" }
         val speaker = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())

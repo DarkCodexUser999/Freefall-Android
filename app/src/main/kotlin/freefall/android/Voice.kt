@@ -215,6 +215,12 @@ class Voice(private val context: Context, private val events: Events) {
         speaker = TextToSpeech(context) { status ->
             main.post {
                 speakerReady = status == TextToSpeech.SUCCESS
+                if (!speakerReady) {
+                    // No voice on this phone: the bar shows the words, and the conversation goes on without them.
+                    speaker = null
+                    waiting.mapNotNull { it.second }.also { waiting.clear() }.forEach { it() }
+                    return@post
+                }
                 speaker?.setOnUtteranceProgressListener(Progress())
                 sayWaiting()
             }

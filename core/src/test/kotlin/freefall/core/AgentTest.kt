@@ -266,4 +266,30 @@ class AgentTest {
         Agent(phone, host, planner("press \"Network\"\npress \"Internet\"\n", "done"), Space.PIXELS).run("show me the wifi page")
         assertEquals(2, performed.size)
     }
+
+    @Test fun aHeadStartIsUsedOnlyOnceItIsWanted() {
+        val a = agent(planner("press #2\n", "done \"ok\""))
+        assertEquals(Pause.COMPLETE, a.prepare("go through the wizard"))
+        assertTrue(performed.isEmpty())
+        assertTrue(prompts[0].contains("has just paused"))
+        assertEquals(Outcome(true, "ok"), a.run("Go through the wizard."))
+        assertEquals(1, performed.size)
+        assertEquals(2, prompts.size) // The first reply was not asked for again.
+    }
+
+    @Test fun pausesAreUnderstood() {
+        assertEquals(Pause.CUT_OFF, agent(planner("more\n")).prepare("remind me about Anna's"))
+        assertEquals(Pause.CUT_OFF, agent(null).prepare("open YouTube and"))
+        assertEquals(1, prompts.size) // The second needed no model.
+        assertEquals(Pause.COMPLETE, agent(null).prepare("scroll down"))
+        assertEquals(Pause.UNKNOWN, agent(null).prepare("go through the wizard"))
+        assertEquals(Pause.UNKNOWN, agent(planner("")).prepare("go through the wizard"))
+    }
+
+    @Test fun afterALongSilenceAnUnfinishedRequestIsTriedAnyway() {
+        val a = agent(planner("more", "done \"ok\""))
+        a.prepare("remind me about Anna's")
+        assertEquals(Outcome(true, "ok"), a.run("remind me about Anna's"))
+        assertFalse(prompts[1].contains("has just paused"))
+    }
 }

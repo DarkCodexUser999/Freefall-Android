@@ -2,6 +2,7 @@ package freefall.core
 
 import java.io.IOException
 import java.util.Locale
+import kotlin.concurrent.thread
 
 /** The phone, as the agent sees it. Implementations throw [DeviceException] with a reason the user can read. */
 interface Device {
@@ -95,6 +96,39 @@ class Agent(
         judge?.cancel()
     }
 
+    @Volatile private var headStart: HeadStart? = null
+
+    /**
+     * Called when the user pauses while speaking: asks the model already, and learns from the start of its reply whether
+     * the request sounds finished. Nothing is touched until [run] is called with the same request. If the user goes on
+     * talking instead, [stop] this agent and forget it. Blocks until there is a verdict.
+     */
+    fun prepare(task: String): Pause {
+        if (Speech.cutOff(task)) return Pause.CUT_OFF
+        val screen = try {
+            val glance = device.glance()
+            if (Instant.match(task, glance.width, glance.height) != null) return Pause.COMPLETE
+            if (planner == null || stopped) return Pause.UNKNOWN
+            look()
+        } catch (e: DeviceException) {
+            return Pause.UNKNOWN // Said when the task really starts.
+        }
+        val ahead = HeadStart(task, screen)
+        val user = Prompt.context(task, screen, space, 1, maxTurns, ran, feedback, notes, answers, earlier, paused = true)
+        thread(name = "freefall-ahead") {
+            try {
+                planner.stream(Prompt.system(space), user, screen.jpegBase64, ahead::add)
+                ahead.end()
+            } catch (e: IOException) {
+                ahead.end(e)
+            }
+        }
+        val first = ahead.firstLine() ?: return Pause.UNKNOWN
+        if (first.trimEnd('.').equals(Prompt.MORE, true)) return Pause.CUT_OFF
+        headStart = ahead
+        return Pause.COMPLETE
+    }
+
     fun run(task: String): Outcome {
         val outcome = attempt(task)
         if (planned.isEmpty()) return outcome
@@ -122,15 +156,17 @@ class Agent(
             feedback += "${describe(command)} failed: $problem"
         }
         if (planner == null) return Outcome(false, "Choose a model in Settings first.")
-        var screen = look()
+        var ahead = headStart?.takeIf { Speech.same(it.task, task) }
+        var screen = ahead?.screen ?: look()
 
         var lastTurn: Any? = null
         var repeats = 0
         for (turn in 1..maxTurns) {
             checkStopped()
-            host.status("Thinking…")
+            host.status(THINKING)
             timing.turns = turn
-            val lines = turn(task, screen, gate, turn)
+            val lines = turn(task, screen, gate, turn, ahead)
+            ahead = null
             // Scrolling a long list repeats a line too, but then the screen moves.
             val now = lines to screen.elements
             repeats = if (now == lastTurn) repeats + 1 else 0
@@ -196,7 +232,7 @@ class Agent(
     }
 
     /** One model reply. Returns the lines it wrote. */
-    private fun turn(task: String, screen: Observation, gate: SafetyGate, turn: Int): List<String> {
+    private fun turn(task: String, screen: Observation, gate: SafetyGate, turn: Int, ahead: HeadStart?): List<String> {
         val user = Prompt.context(task, screen, space, turn, maxTurns, ran, feedback, notes, answers, earlier)
         feedback.clear()
         val lines = mutableListOf<String>()
@@ -205,9 +241,8 @@ class Agent(
         val start = System.nanoTime()
         var aside = 0L // Running the lines, or waiting for the user.
         try {
-            planner!!.stream(Prompt.system(space), user, screen.jpegBase64) { chunk ->
-                timed({ aside += it }) { splitter.feed(chunk).forEach(runner::line) }
-            }
+            val onText = { chunk: String -> timed({ aside += it }) { splitter.feed(chunk).forEach(runner::line) } }
+            if (ahead != null) ahead.replay(onText) else planner!!.stream(Prompt.system(space), user, screen.jpegBase64, onText)
         } catch (e: IOException) {
             checkStopped()
             // Cut off after some lines ran: carry on from what the screen shows now. The unfinished line is dropped.
@@ -393,6 +428,7 @@ class Agent(
     private class Finished(val outcome: Outcome) : RuntimeException(null, null, false, false)
 
     companion object {
+        const val THINKING = "Thinking…"
         private const val PATIENCE = 3
         private const val PATIENCE_MS = 200L
 

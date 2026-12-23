@@ -35,10 +35,11 @@ Unix permissions, such as exFAT, use `sh gradlew ...`.
 - Own API key rather than ChatGPT sign-in, so any model works.
 - Android 11 or later: the first version with accessibility screenshots.
 - No wake word: it would keep the microphone on and use battery. Quick Settings tile and floating button instead.
-- Power-off keeps the accessibility permission but gives up all events and windows, because an app cannot switch its own
-  service on again. Always state the events and flags in full: Android remembers the last ones, also after a restart.
-- The bar is a small black pill with symbols and no words, to cover as little as possible. Freefall's mascot is only on the
-  resting button.
+- Power-off gives the accessibility permission back (`disableSelf`), since 0.6. The user must turn it on again by hand, which
+  is worth it: Android itself then shows that Freefall is off. Always state the service's events and flags in full: Android
+  remembers the last ones, also after a restart.
+- The bar is a small black pill with symbols and no words, to cover as little as possible. Freefall's face, a pill with two
+  eyes, is on the resting button, the app icon and the setup screen. While it works, the bar is a circle of light.
 - Left out of the original: always-on Live voice (a streaming connection per model vendor, and constant microphone and
   screen upload on a battery) and the MCP server (it lets desktop agents drive the app; no use on a phone yet).
 
@@ -77,3 +78,10 @@ files, keystores or personal details, in any commit. Push every finished version
 - 2026-12-23, cloud: new easy guide for beginners, and links to a download. Each version gets a GitHub release, tagged like
   `v0.5.0`, with the APK and its SHA-256 checksum. The repository's owner publishes it, because cloud sessions may not. Sign
   every APK with the same debug key, so that updates install over each other.
+- 2026-12-23, cloud: 0.6.0, a real conversation, after feedback from a real phone.
+  Talk judges from the words whether a request is finished, asks the model during the pause, and takes in words that come
+  just after the start. After a spoken task it says so, asks "Anything else?" and listens. Yes and no work by voice.
+  Power-off gives the accessibility permission back. The bar turns into a circle of light while it works. New logo.
+  Learned: Android shortens a text at its start only if it has one line and no movement method.
+  Tried on an Android 11 emulator with stand-ins for the model and the speech recognizer. Not yet known: how well real
+  models judge pauses, and how spoken replies sound and overlap on a real phone.

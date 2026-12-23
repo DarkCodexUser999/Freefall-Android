@@ -2,15 +2,15 @@
 
 Say or type what you want, and an AI model operates your phone: it opens apps, taps, scrolls and types until the job is done.
 
-![Version 0.5.0](https://img.shields.io/badge/version-0.5.0-black)
+![Version 0.6.0](https://img.shields.io/badge/version-0.6.0-black)
 ![Android 11 or later](https://img.shields.io/badge/Android-11%20or%20later-black)
 ![Kotlin](https://img.shields.io/badge/Kotlin-no%20extra%20libraries-black)
 [![MIT license](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 
 <p>
-  <img src="docs/images/bar.png" width="200" alt="The bar with a typed request">
+  <img src="docs/images/listening.png" width="200" alt="The bar while it listens to a spoken request">
+  <img src="docs/images/working.png" width="200" alt="The circle of light that Freefall shows while it works">
   <img src="docs/images/confirm.png" width="200" alt="Freefall asking before it sends a message">
-  <img src="docs/images/guide.png" width="200" alt="Show me how: a marker on the Display setting, with the answer below it">
   <img src="docs/images/setup.png" width="200" alt="The setup page">
 </p>
 
@@ -24,12 +24,14 @@ desktop, rewritten in Kotlin. It is not affiliated with Freefall or OpenAI.
 ## What it can do
 
 - **Work inside any app** that shows its controls to Android: "open YouTube and search for lofi music", "turn on dark mode".
-- **Listen and answer aloud.** It waits through short pauses, and can ask you a question in the middle of a task.
+- **Hold a conversation.** It waits while you think, asks when it is in doubt, says when the work is done, and listens for
+  what is next.
 - **Show you how** instead: it explains the steps and marks where to tap, and touches nothing.
 - **Follow up.** After one request, "now do the same for Ben" works.
 - **Do simple things at once**, without a model or a key: "scroll down", "go back", "open Maps", "search YouTube for cats".
 - **Use the model you like**: OpenAI, Anthropic, Google Gemini, OpenRouter, or your own server such as Ollama or LM Studio.
-- **Stay out of the way**: a round button that opens into a small black bar, and a power symbol that turns everything off.
+- **Stay out of the way**: a round button that opens into a small black bar, and a power symbol that turns everything off and
+  gives the accessibility permission back.
 
 ## Get started
 

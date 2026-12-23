@@ -1,5 +1,9 @@
 # How it works
 
+This page explains the code of version 0.5.0 and the reasons behind it, for anyone who wants to change it or learn from it.
+To use the app, read the [user guide](USER_GUIDE.md). For what it sends and what protects the user, read
+[Privacy and security](../SECURITY.md).
+
 ## The idea: an agent loop
 
 An AI model can only read and write. To make it *do* things, a program runs a loop around it:
@@ -10,6 +14,22 @@ An AI model can only read and write. To make it *do* things, a program runs a lo
 4. Repeat until it writes `done`, up to 30 times.
 
 That loop is `Agent.work()` in `core/.../Agent.kt`.
+
+```mermaid
+flowchart TD
+    You([You type or talk]) --> Look[Look: list the controls]
+    Look --> Think[Think: the model writes commands]
+    Think -- done --> Answer([Show or speak the answer])
+    Think -- a command --> Gate{Safety check}
+    Gate -- allow --> Act[Act: tap, scroll, type, open]
+    Gate -- ask --> Ask{You decide}
+    Ask -- yes --> Act
+    Ask -- no --> Stop([Stop])
+    Act -- look again --> Look
+```
+
+Two things are left out of the picture. A simple command such as "scroll down" goes straight to the safety check, without a
+model. And when the safety check refuses a command, the model is told why and gets another turn.
 
 ## One request, step by step
 
@@ -26,6 +46,46 @@ You type "search settings for battery".
 | 7 | `SafetyGate.kt` | Allow it, ask the user, or refuse. |
 | 8 | `PhoneDevice.kt` | Do it, after checking the control has not changed. |
 | 9 | `Agent.kt` | Look again and go to step 4. |
+
+## The command language
+
+The model answers with lines like these, one command each. `CommandParser` in `Commands.kt` reads them, and `Prompt.kt`
+explains them to the model.
+
+| Command | What it does |
+|---|---|
+| `press #4` | Taps control 4 from the list |
+| `press "Display"` | Taps the control with that name, also on a screen the model has not seen yet |
+| `click X Y`, `double X Y`, `long X Y` | Taps, double-taps or long-presses a place |
+| `drag X1 Y1 X2 Y2` | Drags from one place to another |
+| `scroll X Y DX DY` | Scrolls. A positive `DY` moves down the page |
+| `type #4 "text"`, `type "text"` | Replaces the text in a field, or in the one that has the focus. At most 2000 characters |
+| `press back`, `home`, `recents`, `notifications`, `enter` | Presses that key |
+| `open "Maps"`, `open "https://…"` | Opens an app, an `https` link or a `mailto:` draft |
+| `wait 500` | Waits, in milliseconds, at most 10 seconds |
+| `look` | Asks for a picture with the next turn |
+| `ask "question"` | Asks the user, and gets the answer with the next turn |
+| `say "text"` | Tells the user something during the task |
+| `note "text"` | Remembers something for later turns |
+| `done "summary"` | Ends the task. This is what the user reads |
+| `point #4 "label"`, `point X Y "label"` | Marks a place. Only in "Show me how", where only `say` and `point` have any effect |
+
+Some models write coordinates in pixels and others on a grid from 0 to 1000. `Space` in `Screen.kt` knows which and converts.
+
+## Limits
+
+They keep a confused model from going on for ever, and requests small.
+
+| What | Limit | Where |
+|---|---|---|
+| Turns in one task | 30 | `Agent.kt` |
+| The same reply on an unchanged screen | Stops at the third | `Agent.kt` |
+| Controls in the list | 120, with 120 characters of text each | `ScreenReader.kt`, `Prompt.kt` |
+| Longer side of a picture | 1024 pixels | `PhoneDevice.kt` |
+| Length of a reply | 4000 tokens | `Planner.kt` |
+| Waiting for a yes or no | 1 minute, then it is a no | `FreefallService.kt` |
+| Waiting for an answer in words | 5 minutes, then the task ends | `FreefallService.kt` |
+| Earlier requests the model is told about | 3, from the last 10 minutes | `FreefallService.kt` |
 
 ## Two modules, and why
 

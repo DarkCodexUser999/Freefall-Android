@@ -41,12 +41,23 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     private var question: Question? = null
     private var replying: Reply? = null
     private val earlier = ArrayDeque<Pair<Long, Exchange>>()
-    private var spokenTask = false
     private var aloud = false
     private val said = mutableSetOf<String>()
     private var awake = true
     private var warmedUp = 0L
     private var attempt: Attempt? = null
+
+    /** The microphone is open for a next request that may not come. */
+    private var followingUp = false
+
+    /** The last task only explained, and the user may be following it. */
+    private var guiding = false
+
+    /** Something has happened that the user can see or hear. */
+    private var reacted = false
+
+    /** Puts the last answer back on the bar. */
+    private var lastAnswer: () -> Unit = {}
     private var again: () -> Unit = {}
     @Volatile private var ownTouchUntil = 0L
 
@@ -150,6 +161,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
 
     /** Connects ahead of time, but only to a model the user has already agreed to use. */
     override fun opened() {
+        endConversation()
         val now = SystemClock.elapsedRealtime()
         val config = settings.config()
         if (config.problem() != null || !settings.consented(config.vendor) || now - warmedUp < WARM_MS && warmedUp > 0) return
@@ -177,8 +189,10 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
 
     private fun start(text: String, guide: Boolean, spoken: Boolean) {
         if (agent != null) return
+        followingUp = false
+        guiding = guide
+        reacted = false
         again = { start(text, guide, spoken) }
-        spokenTask = spoken
         aloud = spoken || settings.speak
         said.clear()
         bar.clearMarks()
@@ -190,6 +204,9 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         val task = ready?.agent ?: newAgent(guide)
         agent = task
         bar.working("Starting…")
+        if (spoken) main.postDelayed({
+            if (agent === task && !reacted) voice.speak("On it.")
+        }, SLOW_MS)
         thread(name = "freefall-task") {
             val outcome = try {
                 task.run(text)
@@ -199,7 +216,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
             }
             Log.i("Freefall", task.timing.toString())
             main.post {
-                finish(task, text, if (problem != null && !outcome.finished && !task.stopped) Outcome(false, problem) else outcome)
+                finish(task, text, guide, if (problem != null && !outcome.finished && !task.stopped) Outcome(false, problem) else outcome)
             }
         }
     }
@@ -211,7 +228,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         return earlier.map { it.second }
     }
 
-    private fun finish(task: Agent, request: String, outcome: Outcome) {
+    private fun finish(task: Agent, request: String, guide: Boolean, outcome: Outcome) {
         if (agent !== task) return
         agent = null
         question = null
@@ -219,13 +236,31 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         earlier.addLast(SystemClock.elapsedRealtime() to Exchange(request, outcome.message))
         if (task.timing.turns > 0) settings.lastTiming = task.timing.toString()
         if (!awake) return
-        if (outcome.finished || outcome.byUser) bar.result(outcome.message) else bar.problem(outcome.message)
-        if (aloud && !task.stopped) voice.speak(outcome.message.lines().filter { it !in said }.joinToString("\n"))
+        lastAnswer = { if (outcome.finished || outcome.byUser) bar.result(outcome.message) else bar.problem(outcome.message) }
+        lastAnswer()
+        if (!aloud || task.stopped) return
+        voice.speak(outcome.message.lines().filter { it !in said }.joinToString("\n"))
+        // Not after "show me how": the user is busy following the markers.
+        if (!guide) voice.speak(ANYTHING_ELSE) { if (agent == null && awake) followUp() }
+    }
+
+    private fun followUp() {
+        followingUp = true
+        voice.listen(insist = false)
+    }
+
+    private fun endConversation() {
+        followingUp = false
+        attempt?.agent?.stop()
+        attempt = null
+        voice.cancel()
+        voice.quiet()
     }
 
     override fun retry() = again()
 
     override fun talk() {
+        endConversation()
         again = ::talk
         opened()
         voice.listen()
@@ -237,6 +272,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         agent?.stop()
         attempt?.agent?.stop()
         attempt = null
+        followingUp = false
         answer(false)
         replying?.given?.countDown()
         replying = null
@@ -256,7 +292,13 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     /** Your input wins: touching the phone while Freefall works stops it. */
     override fun touchedOutside(at: Long) {
         if (agent == null) {
-            if (at >= ownTouchUntil) bar.touchedOutside()
+            if (at < ownTouchUntil) return
+            // Somebody who goes on using the phone is not waiting to be asked, and must not be listened to.
+            if (followingUp || !guiding && !voice.listening) {
+                if (followingUp) bar.close()
+                endConversation()
+            }
+            bar.touchedOutside()
             return
         }
         if (question != null || replying != null || at < ownTouchUntil) return
@@ -270,13 +312,17 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
             it.agent.stop()
             attempt = null
         }
-        bar.listening(partial.ifBlank { replying?.question ?: "Listening…" })
+        bar.listening(partial.ifBlank { replying?.question ?: if (followingUp) ANYTHING_ELSE else "Listening…" })
     }
 
     /** Finds out whether the request sounds finished, and has the first step ready in case it is. */
     override fun paused(text: String) {
         if (replying != null) {
             if (Speech.cutOff(text)) voice.goOn(text)
+            return
+        }
+        if (followingUp && Speech.goodbye(text)) {
+            voice.finished(text)
             return
         }
         val early = Attempt(text, newAgent(guide = false))
@@ -312,7 +358,10 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         bar.clearMarks()
     }
 
-    override fun silence() = bar.close()
+    override fun silence() {
+        followingUp = false
+        lastAnswer()
+    }
 
     override fun loudness(decibels: Float) = bar.hear(decibels)
 
@@ -320,6 +369,9 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         if (replying != null) {
             voice.cancel()
             reply(text)
+        } else if (followingUp && Speech.goodbye(text)) {
+            endConversation()
+            bar.close()
         } else {
             start(text, guide = false, spoken = true)
         }
@@ -338,12 +390,17 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
 
     private val host = object : Host {
         override fun status(text: String) {
-            main.post { if (agent != null && question == null && replying == null) bar.working(text) }
+            main.post {
+                if (agent == null || question != null || replying != null) return@post
+                if (text != Agent.THINKING) reacted = true
+                bar.working(text)
+            }
         }
 
         override fun say(text: String) {
             main.post {
                 if (agent == null) return@post
+                reacted = true
                 bar.working(text)
                 said += text.lines()
                 if (aloud) voice.speak(text)
@@ -356,6 +413,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
                 if (agent == null || agent?.stopped == true) {
                     asked.answered.countDown()
                 } else {
+                    reacted = true
                     this@FreefallService.question = asked
                     bar.ask(question)
                     if (aloud) voice.speak(question)
@@ -374,11 +432,12 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
                 if (agent == null || agent?.stopped == true) {
                     waiting.given.countDown()
                 } else {
+                    reacted = true
                     replying = waiting
                     bar.askForReply(question)
                     if (aloud) voice.speak(question) {
-                        // A conversation: someone who asked by voice can answer by voice.
-                        if (spokenTask && replying === waiting) voice.listen()
+                        // It asked aloud, so it can be answered aloud.
+                        if (replying === waiting) voice.listen()
                     }
                 }
             }
@@ -422,6 +481,8 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     }
 
     companion object {
+        private const val ANYTHING_ELSE = "Anything else?"
+        private const val SLOW_MS = 600L
         private const val CONFIRM_SECONDS = 60L
         private const val REPLY_SECONDS = 300L
         private const val REMEMBER_MS = 10 * 60_000L

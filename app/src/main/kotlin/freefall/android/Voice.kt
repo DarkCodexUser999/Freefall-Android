@@ -65,6 +65,8 @@ class Voice(private val context: Context, private val events: Events) {
         events.hearing("")
     }
 
+    val listening get() = dictation != null
+
     private fun fail(reason: String) = if (insist) events.failed(reason) else events.silence()
 
     /** The user says they are done: use what was heard, without waiting for silence. */

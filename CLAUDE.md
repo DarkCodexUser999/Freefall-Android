@@ -12,6 +12,9 @@ add a line to "Change log" below** with the date, who, what and why. Read it bef
 - `core/`: plain Kotlin, no Android. Commands, prompts, model calls, safety rules, the agent loop. Most tests are here.
 - `app/`: Android. Accessibility service, floating bar, voice, setup screen. Tests use Robolectric (simulated Android).
 - `docs/ARCHITECTURE.md`: how a request flows, and why things are the way they are.
+- `docs/USER_GUIDE.md`: installing and using the app. `SECURITY.md`: what is read and sent, what protects the user and what
+  does not. `CONTRIBUTING.md`: building, testing and rules. A change to behaviour changes these too.
+- `docs/images/`: pictures of the real app on an emulator. Take them again when the look changes.
 
 ## Build and test
 
@@ -68,3 +71,6 @@ files, keystores or personal details, in any commit. Push every finished version
   short commands. Tap an answer to type the next request. Scrolling also works on Freefall's own page.
   Fixed: just after the service was turned on, Android could hand out an old copy of the screen (`forgetScreen`).
   Tried on an Android 11 emulator. Not yet known: how often real models use the names, and how well they guess.
+- 2026-12-23, cloud: documentation for 0.5.0, no change to the app. New README, user guide, privacy and security page,
+  contributing guide, and the command language, limits and a diagram in the architecture notes. Pictures come from 0.5.0 on
+  an Android 11 emulator, with a stand-in for the model.

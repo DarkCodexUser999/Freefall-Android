@@ -29,7 +29,10 @@ class VoiceTest {
     private val voice = Voice(context, object : Voice.Events {
         override fun hearing(partial: String) = Unit
         override fun loudness(decibels: Float) = Unit
+        override fun paused(text: String) { events += "paused $text" }
         override fun heard(text: String) { events += "heard $text" }
+        override fun resumed() { events += "resumed" }
+        override fun silence() { events += "silence" }
         override fun failed(reason: String) { events += "failed $reason" }
     })
 
@@ -43,14 +46,49 @@ class VoiceTest {
     private fun recognizer() = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
     private fun words(text: String) = Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(text)) }
 
-    @Test fun aPauseInTheMiddleIsFine() {
+    @Test fun aPauseIsNotTheEnd() {
         voice.listen(); pass(500)
-        recognizer().triggerOnPartialResults(words("open YouTube")); pass(700)
-        recognizer().triggerOnResults(words("open YouTube")); pass(800)
-        recognizer().triggerOnPartialResults(words("and search")); pass(700)
-        assertEquals(emptyList<String>(), events)
-        recognizer().triggerOnResults(words("and search for cats")); pass(4000)
-        assertEquals(listOf("heard open YouTube and search for cats"), events)
+        recognizer().triggerOnPartialResults(words("open YouTube and")); pass(800)
+        voice.goOn("open YouTube and")
+        recognizer().triggerOnResults(words("open YouTube and")); pass(4000)
+        assertEquals(listOf("paused open YouTube and"), events)
+        recognizer().triggerOnPartialResults(words("search for cats")); pass(800)
+        voice.finished("open YouTube and search for cats")
+        assertEquals("heard open YouTube and search for cats", events.last())
+        pass(10_000)
+        assertEquals(3, events.size)
+    }
+
+    @Test fun withoutAVerdictTwoSecondsOfSilenceDecide() {
+        voice.listen(); pass(500)
+        recognizer().triggerOnPartialResults(words("open YouTube")); pass(1900)
+        assertEquals(listOf("paused open YouTube"), events)
+        pass(200)
+        assertEquals("heard open YouTube", events.last())
+    }
+
+    @Test fun moreWordsAfterTheStartAreNotLost() {
+        voice.listen(); pass(500)
+        recognizer().triggerOnPartialResults(words("open YouTube")); pass(800)
+        voice.finished("open YouTube"); pass(300)
+        voice.speak("Opened YouTube.") // Waits while there could be more.
+        recognizer().triggerOnPartialResults(words("open YouTube and search for cats")); pass(2500)
+        assertEquals(listOf("paused open YouTube", "heard open YouTube", "resumed", "paused open YouTube and search for cats",
+            "heard open YouTube and search for cats"), events)
+    }
+
+    @Test fun aLateVerdictIsIgnored() {
+        voice.listen(); pass(500)
+        recognizer().triggerOnPartialResults(words("open YouTube")); pass(800)
+        recognizer().triggerOnPartialResults(words("open YouTube and search")); pass(100)
+        voice.finished("open YouTube")
+        assertEquals(listOf("paused open YouTube"), events)
+    }
+
+    @Test fun nothingMoreToAskIsNotAProblem() {
+        voice.listen(insist = false); pass(5000)
+        recognizer().triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT); pass(4000)
+        assertEquals(listOf("silence"), events)
     }
 
     @Test fun doneDoesNotWaitForSilence() {

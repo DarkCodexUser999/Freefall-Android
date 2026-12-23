@@ -103,7 +103,9 @@ class Agent(
      * the request sounds finished. Nothing is touched until [run] is called with the same request. If the user goes on
      * talking instead, [stop] this agent and forget it. Blocks until there is a verdict.
      */
-    fun prepare(task: String): Pause {
+    fun prepare(task: String): Pause = synchronized(this) { ahead(task) }
+
+    private fun ahead(task: String): Pause {
         if (Speech.cutOff(task)) return Pause.CUT_OFF
         val screen = try {
             val glance = device.glance()
@@ -129,8 +131,9 @@ class Agent(
         return Pause.COMPLETE
     }
 
+    /** Waits for a [prepare] that is still running. */
     fun run(task: String): Outcome {
-        val outcome = attempt(task)
+        val outcome = synchronized(this) { attempt(task) }
         if (planned.isEmpty()) return outcome
         val steps = planned.mapIndexed { i, step -> "${i + 1}. $step" }.joinToString("\n")
         return outcome.copy(message = "Dry run. I would do this:\n$steps\n${outcome.message}")

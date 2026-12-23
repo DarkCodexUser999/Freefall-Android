@@ -21,8 +21,11 @@ import freefall.core.Exchange
 import freefall.core.Host
 import freefall.core.HttpPlanner
 import freefall.core.Mode
+import freefall.core.ModelConfig
 import freefall.core.Outcome
+import freefall.core.Pause
 import freefall.core.RiskJudge
+import freefall.core.Speech
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -43,6 +46,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     private val said = mutableSetOf<String>()
     private var awake = true
     private var warmedUp = 0L
+    private var attempt: Attempt? = null
     private var again: () -> Unit = {}
     @Volatile private var ownTouchUntil = 0L
 
@@ -50,6 +54,9 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         val answered = CountDownLatch(1)
         @Volatile var yes = false
     }
+
+    /** A head start on a spoken request that may not be finished yet. Touches nothing until it becomes the task. */
+    private class Attempt(val text: String, val agent: Agent)
 
     private class Reply(val question: String) {
         val given = CountDownLatch(1)
@@ -152,6 +159,22 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
 
     override fun submit(text: String, guide: Boolean) = start(text, guide, spoken = false)
 
+    private fun setupProblem(config: ModelConfig) = config.problem()
+        ?: if (settings.consented(config.vendor)) null else "Open Freefall and agree to what is sent to ${config.vendor.title} first."
+
+    private fun newAgent(guide: Boolean): Agent {
+        val config = settings.config()
+        // Instant commands work without a model, so a missing one is only reported when a task needs it.
+        val planner = if (setupProblem(config) == null) HttpPlanner(config, onRetry = host::status) else null
+        val mode = when {
+            guide -> Mode.GUIDE
+            settings.dryRun -> Mode.DRY_RUN
+            else -> Mode.DO
+        }
+        val judge = if (planner != null && settings.secondCheck) RiskJudge(HttpPlanner(config)) else null
+        return Agent(PhoneDevice(this, touches), host, planner, config.space, mode, judge, recent())
+    }
+
     private fun start(text: String, guide: Boolean, spoken: Boolean) {
         if (agent != null) return
         again = { start(text, guide, spoken) }
@@ -160,18 +183,11 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         said.clear()
         bar.clearMarks()
         voice.quiet()
-        val config = settings.config()
-        // Instant commands work without a model, so a missing one is only reported when a task needs it.
-        val problem = config.problem()
-            ?: if (settings.consented(config.vendor)) null else "Open Freefall and agree to what is sent to ${config.vendor.title} first."
-        val planner = if (problem == null) HttpPlanner(config, onRetry = host::status) else null
-        val mode = when {
-            guide -> Mode.GUIDE
-            settings.dryRun -> Mode.DRY_RUN
-            else -> Mode.DO
-        }
-        val judge = if (planner != null && settings.secondCheck) RiskJudge(HttpPlanner(config)) else null
-        val task = Agent(PhoneDevice(this, touches), host, planner, config.space, mode, judge, recent())
+        val problem = setupProblem(settings.config())
+        val ready = attempt?.takeIf { spoken && Speech.same(it.text, text) }
+        if (ready == null) attempt?.agent?.stop()
+        attempt = null
+        val task = ready?.agent ?: newAgent(guide)
         agent = task
         bar.working("Starting…")
         thread(name = "freefall-task") {
@@ -183,7 +199,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
             }
             Log.i("Freefall", task.timing.toString())
             main.post {
-                finish(task, text, if (planner == null && !outcome.finished && !task.stopped) Outcome(false, problem!!) else outcome)
+                finish(task, text, if (problem != null && !outcome.finished && !task.stopped) Outcome(false, problem) else outcome)
             }
         }
     }
@@ -219,6 +235,8 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
 
     override fun stop() {
         agent?.stop()
+        attempt?.agent?.stop()
+        attempt = null
         answer(false)
         replying?.given?.countDown()
         replying = null
@@ -246,11 +264,66 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         stop()
     }
 
-    override fun hearing(partial: String) = bar.listening(partial.ifBlank { replying?.question ?: "Listening…" })
+    override fun hearing(partial: String) {
+        attempt?.let {
+            if (Speech.same(it.text, partial)) return@let
+            it.agent.stop()
+            attempt = null
+        }
+        bar.listening(partial.ifBlank { replying?.question ?: "Listening…" })
+    }
+
+    /** Finds out whether the request sounds finished, and has the first step ready in case it is. */
+    override fun paused(text: String) {
+        if (replying != null) {
+            if (Speech.cutOff(text)) voice.goOn(text)
+            return
+        }
+        val early = Attempt(text, newAgent(guide = false))
+        attempt?.agent?.stop()
+        attempt = early
+        thread(name = "freefall-listen") {
+            val verdict = try {
+                early.agent.prepare(text)
+            } catch (e: RuntimeException) {
+                Log.e("Freefall", "head start failed", e)
+                Pause.UNKNOWN
+            }
+            Log.i("Freefall", "pause: $verdict")
+            main.post {
+                if (attempt !== early) return@post
+                when (verdict) {
+                    Pause.COMPLETE -> voice.finished(text)
+                    Pause.CUT_OFF -> voice.goOn(text)
+                    Pause.UNKNOWN -> Unit
+                }
+            }
+        }
+    }
+
+    /** The user had only paused, and the task has already begun: drop it. The whole request comes next. */
+    override fun resumed() {
+        val early = agent ?: return
+        agent = null
+        early.stop()
+        answer(false)
+        replying?.given?.countDown()
+        replying = null
+        bar.clearMarks()
+    }
+
+    override fun silence() = bar.close()
 
     override fun loudness(decibels: Float) = bar.hear(decibels)
 
-    override fun heard(text: String) = if (replying != null) reply(text) else start(text, guide = false, spoken = true)
+    override fun heard(text: String) {
+        if (replying != null) {
+            voice.cancel()
+            reply(text)
+        } else {
+            start(text, guide = false, spoken = true)
+        }
+    }
 
     override fun failed(reason: String) = if (replying != null) bar.askForReply("${replying?.question}\n$reason") else bar.problem(reason)
 

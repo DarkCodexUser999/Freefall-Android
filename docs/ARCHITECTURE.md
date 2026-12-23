@@ -1,6 +1,6 @@
 # How it works
 
-This page explains the code of version 0.5.0 and the reasons behind it, for anyone who wants to change it or learn from it.
+This page explains the code of version 0.6.0 and the reasons behind it, for anyone who wants to change it or learn from it.
 To use the app, read the [user guide](USER_GUIDE.md). For what it sends and what protects the user, read
 [Privacy and security](../SECURITY.md).
 
@@ -64,6 +64,7 @@ explains them to the model.
 | `open "Maps"`, `open "https://…"` | Opens an app, an `https` link or a `mailto:` draft |
 | `wait 500` | Waits, in milliseconds, at most 10 seconds |
 | `look` | Asks for a picture with the next turn |
+| `more` | Says that the request sounds unfinished. Only right after the user has paused while speaking |
 | `ask "question"` | Asks the user, and gets the answer with the next turn |
 | `say "text"` | Tells the user something during the task |
 | `note "text"` | Remembers something for later turns |
@@ -117,13 +118,16 @@ from the controls each app reports and not from fixed positions, so different sc
 
 ## The power button
 
-Freefall runs as a service that Android keeps alive. It could end itself with `disableSelf()`, but only the user can
-switch such a service on again, by hand, in Android's settings. So `powerOff()` in `FreefallService.kt` leaves the service
-in place and takes everything away from it: it tells Android to send no events and share no windows, removes the bar, and
-lets go of the microphone and the voice. A process nobody wakes uses no processor time. The choice is saved, so it holds
-after a restart, and opening the app calls `powerOn()`.
+Freefall runs as a service that Android keeps alive. `powerOff()` in `FreefallService.kt` stops the task, removes the bar,
+lets go of the microphone and the voice, and calls `disableSelf()`. Android then lists the service as off and takes the
+accessibility permission back.
 
-What the service gets otherwise is little: only that a window came or went. It never receives what you type.
+There is no `powerOn()`: an app may switch its own service off, but only the user can switch it on, by hand, in Android's
+settings. That is a safety rule of Android, and it is the price of this button. Versions 0.4 and 0.5 avoided it by keeping
+the permission and asking for no events. That was more convenient, but the user had to trust the app's word. Now Android
+itself shows that Freefall is off. The setup screen opens the right page of the settings and points at Freefall there.
+
+While it is on, the service gets little: only that a window came or went. It never receives what you type.
 
 ## Where the time goes
 
@@ -144,10 +148,24 @@ that, commands may already have run, and running them twice could send a message
 
 ## Knowing when you have finished talking
 
-Speech recognizers stop after a short silence that apps cannot reliably change. `Dictation.kt` strings several of their
-sessions together until there have been no new words for two seconds, or less when the words are already a complete short
-command. It knows nothing about Android and is given the time
-as a number, so its tests need no waiting.
+Silence alone does not tell a finished request from a pause to think. So the words decide, in three steps:
+
+1. **`Speech.kt`** judges what it can by itself. "Go back" is complete. Something that ends in "about" or "and" is not.
+2. **The model** judges the rest. After 0.7 seconds of silence the service already sends the request, with a note that the
+   user has only paused. The reply is either the first commands, which means the request makes sense as it is, or
+   `more`, which means it sounds unfinished. This costs a request now and then that is thrown away.
+3. **Time** decides when neither has an answer: two seconds of silence. After words that sound unfinished, seven.
+
+The commands from step 2 are kept and not run until the request counts as finished (`HeadStart.kt`, `Agent.prepare`). That
+is the same trick as above under "Where the time goes", speculative execution: the thinking happens while the user falls silent.
+
+The microphone stays open for another second and a half. If more words come, the task stops and starts again
+with the whole request. `Dictation.kt` holds the rules. It knows nothing about Android and is given the time as a number,
+so its tests need no waiting. `Voice.kt` strings several sessions of Android's speech recognizer together, because
+each one stops after a short silence that apps cannot reliably change.
+
+After a spoken task the service asks "Anything else?" and listens for six seconds (`followUp`). It never listens while it
+speaks, or it would hear itself. This is still no wake word: every conversation begins with a tap.
 
 ## Words worth knowing
 

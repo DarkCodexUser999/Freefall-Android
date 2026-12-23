@@ -83,10 +83,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
     ).apply { title = "Freefall" }
 
     // Everything the bar can show. Each state makes some of it visible.
-    private val mark = ImageView(context).apply {
-        symbol(R.drawable.mark, null)
-        val inset = dp(7)
-        setPadding(inset, inset, inset, inset)
+    private val mark = Eyes(context).apply {
         describe("Open Freefall")
         isClickable = true
         defaultFocusHighlightEnabled = false // It is square, and this is round.
@@ -236,6 +233,9 @@ class Bar(private val context: Context, private val settings: Settings, private 
 
     private val marks = mutableListOf<View>()
 
+    /** A task went well, and the round button has not smiled about it yet. */
+    private var pleased = false
+
     fun attach() {
         if (attached) return
         windows.addView(curtain, curtainParams) // First, so that it lies under the bar.
@@ -293,7 +293,10 @@ class Bar(private val context: Context, private val settings: Settings, private 
     }
 
     fun result(text: String) {
-        if (mode == Mode.WORKING) light.run()
+        if (mode == Mode.WORKING) {
+            light.run()
+            pleased = true
+        }
         say(text)
         title.maxLines = 5
         // Do not sit on top of what the markers point at.
@@ -303,6 +306,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
     }
 
     fun problem(text: String) {
+        pleased = false
         say(text)
         show(Mode.PROBLEM)
     }
@@ -416,6 +420,10 @@ class Bar(private val context: Context, private val settings: Settings, private 
         // Only take the keyboard while the user is writing to Freefall, or typing would go here instead of the app.
         typing = focus
 
+        if (mode == Mode.RESTING && pleased) {
+            pleased = false
+            mark.smile()
+        }
         mark.visible(mode == Mode.RESTING)
         stop.visible(mode == Mode.WORKING)
         wave.visible(mode == Mode.LISTENING)

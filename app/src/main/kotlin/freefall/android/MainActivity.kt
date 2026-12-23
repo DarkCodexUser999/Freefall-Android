@@ -108,11 +108,9 @@ class MainActivity : Activity() {
     private fun header() = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(2), 0, 0, dp(8))
-        addView(ImageView(context).apply {
-            symbol(R.drawable.mark, null)
+        addView(Eyes(context).apply {
             setBackgroundResource(R.drawable.bar)
             (background.mutate() as GradientDrawable).cornerRadius = dp(32).toFloat()
-            setPadding(dp(9), dp(9), dp(9), dp(9))
         }, dp(64), dp(64))
         status = text("", 16f, 600, faint)
         addView(column(0).apply {

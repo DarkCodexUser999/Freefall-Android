@@ -91,7 +91,7 @@ class BarTest {
 
     @Test fun listening() {
         bar.listening("open YouTube and search for cats")
-        assertEquals(listOf("… search for cats"), texts())
+        assertEquals(listOf("open YouTube and search for cats"), texts())
         assertEquals(listOf("Cancel", "Done talking"), names())
         bar.touchedOutside()
         assertEquals(listOf("Cancel", "Done talking"), names())

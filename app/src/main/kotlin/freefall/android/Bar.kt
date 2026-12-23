@@ -9,6 +9,7 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.Editable
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.method.ScrollingMovementMethod
 import android.view.Gravity
@@ -267,7 +268,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
     }
 
     fun listening(heard: String) {
-        say(heard.split(' ').let { if (it.size > 3) "… " + it.takeLast(3).joinToString(" ") else heard })
+        say(heard)
         show(Mode.LISTENING)
     }
 
@@ -423,7 +424,10 @@ class Bar(private val context: Context, private val settings: Settings, private 
         input.hint = if (mode == Mode.REPLY) "Your answer" else "Ask me"
         words.visible(mode in listOf(Mode.LISTENING, Mode.QUESTION, Mode.RESULT, Mode.PROBLEM, Mode.TURN_OFF))
         if (mode == Mode.TURN_OFF) say("Turn off? This also takes away the permission. Next time you switch it on in the app.")
-        title.maxLines = if (mode == Mode.LISTENING) 1 else 5
+        // While listening, one line that keeps the newest words in sight.
+        title.setSingleLine(mode == Mode.LISTENING)
+        title.ellipsize = if (mode == Mode.LISTENING) TextUtils.TruncateAt.START else null
+        if (mode != Mode.LISTENING) title.maxLines = 5
         cross.visible(mode in listOf(Mode.LISTENING, Mode.QUESTION, Mode.PROBLEM, Mode.TURN_OFF) || mode == Mode.RESULT && marks.isNotEmpty())
         cross.describe(if (mode == Mode.QUESTION || mode == Mode.TURN_OFF) "No" else if (mode == Mode.LISTENING) "Cancel" else "Close")
         pill.setBackgroundResource(if (mode == Mode.QUESTION) R.drawable.bar_confirm else R.drawable.bar)

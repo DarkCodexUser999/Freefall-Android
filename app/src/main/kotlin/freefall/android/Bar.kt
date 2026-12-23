@@ -406,7 +406,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
         input.visible(mode == Mode.OPEN || mode == Mode.REPLY)
         input.hint = if (mode == Mode.REPLY) "Your answer" else "Ask me"
         words.visible(mode in listOf(Mode.LISTENING, Mode.QUESTION, Mode.RESULT, Mode.PROBLEM, Mode.TURN_OFF))
-        if (mode == Mode.TURN_OFF) say("Turn off?")
+        if (mode == Mode.TURN_OFF) say("Turn off? This also takes away the permission. Next time you switch it on in the app.")
         title.maxLines = if (mode == Mode.LISTENING) 1 else 5
         cross.visible(mode in listOf(Mode.LISTENING, Mode.QUESTION, Mode.PROBLEM, Mode.TURN_OFF) || mode == Mode.RESULT && marks.isNotEmpty())
         cross.describe(if (mode == Mode.QUESTION || mode == Mode.TURN_OFF) "No" else if (mode == Mode.LISTENING) "Cancel" else "Close")

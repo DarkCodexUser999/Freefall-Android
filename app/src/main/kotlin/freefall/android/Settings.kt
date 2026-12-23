@@ -30,11 +30,6 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("speak", false)
         set(value) = prefs.edit().putBoolean("speak", value).apply()
 
-    /** Switched off with the power button, until the app is opened again. */
-    var off: Boolean
-        get() = prefs.getBoolean("off", false)
-        set(value) = prefs.edit().putBoolean("off", value).apply()
-
     /** Where the time of the last task went, for the setup screen. No content. */
     var lastTiming: String
         get() = prefs.getString("last_timing", "").orEmpty()

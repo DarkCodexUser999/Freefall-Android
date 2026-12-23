@@ -3,6 +3,7 @@ package freefall.android
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -36,7 +37,7 @@ import freefall.core.MakerHelp
 import freefall.core.ModelConfig
 import freefall.core.Vendor
 
-/** Setup: turn on control, pick a model, choose how Freefall behaves. Opening it also wakes Freefall after a power-off. */
+/** Setup: turn on control, pick a model, choose how Freefall behaves. */
 @SuppressLint("SetTextI18n")
 class MainActivity : Activity() {
     private lateinit var settings: Settings
@@ -73,7 +74,10 @@ class MainActivity : Activity() {
             addView(header(), MATCH_PARENT, WRAP_CONTENT)
         }
         control = row(R.drawable.ic_control, "Phone control") {
-            startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            // Android has no link straight to one service, but most phones scroll to it and light it up when told its name.
+            val service = ComponentName(this, FreefallService::class.java).flattenToString()
+            startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).putExtra(HIGHLIGHT, service)
+                .putExtra(":settings:show_fragment_args", Bundle().apply { putString(HIGHLIGHT, service) }))
         }
         restricted = text("Choose Freefall in the list of installed apps. If Android says the setting is restricted, open App info below, tap the menu, and choose \"Allow restricted settings\".", 14f, 500, faint)
             .apply { setPadding(dp(20), 0, dp(20), dp(4)) }
@@ -250,11 +254,6 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        FreefallService.instance?.powerOn() ?: run { settings.off = false }
-    }
-
     override fun onResume() {
         super.onResume()
         refresh.run()
@@ -394,4 +393,8 @@ class MainActivity : Activity() {
     }
 
     private fun dp(value: Number) = Look.dp(this, value)
+
+    private companion object {
+        const val HIGHLIGHT = ":settings:fragment_args_key"
+    }
 }

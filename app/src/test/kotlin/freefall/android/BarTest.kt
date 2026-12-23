@@ -129,7 +129,7 @@ class BarTest {
 
     @Test fun turningOffAsksOnce() {
         bar.open(); tap("Turn off")
-        assertEquals(listOf("Turn off?"), texts())
+        assertEquals("Turn off?", texts().first())
         tap("No")
         assertTrue(resting())
         bar.open(); tap("Turn off"); tap("Yes, turn off")

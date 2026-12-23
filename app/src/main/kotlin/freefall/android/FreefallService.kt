@@ -61,56 +61,6 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         bar = Bar(this, settings, this)
         voice = Voice(this, this)
         instance = this
-        if (settings.off) sleep() else wake()
-    }
-
-    fun refreshButton() = if (settings.showButton && awake && !settings.off) bar.attach() else bar.detach()
-
-    /**
-     * The power button. An app that switches its own accessibility service off cannot switch it on again: the user would
-     * have to go through Android's settings every time. So the service stays listed as on, but asks Android for no
-     * events and no windows, listens to nothing and shows nothing. It stays that way, also after a restart of the
-     * phone, until the user opens the app.
-     */
-    override fun powerOff() {
-        if (settings.off) return
-        settings.off = true
-        unregisterReceiver(screen)
-        sleep()
-        getSystemService(ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() }
-    }
-
-    fun powerOn() {
-        if (!settings.off) return
-        settings.off = false
-        wake()
-    }
-
-    private fun sleep() {
-        stop()
-        voice.close()
-        bar.detach()
-        earlier.clear()
-        again = {}
-        ask(events = 0, flags = 0)
-    }
-
-    /** Spelled out each time: after a restart Android may still remember the empty list from a power-off. */
-    private fun ask(events: Int, flags: Int) {
-        serviceInfo = AccessibilityServiceInfo().apply {
-            eventTypes = events
-            this.flags = flags
-            feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
-            packageNames = if (events == 0) arrayOf(packageName) else null
-        }
-    }
-
-    private fun askForWindows() = ask(
-        events = AccessibilityEvent.TYPE_WINDOWS_CHANGED or AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
-        flags = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS,
-    )
-
-    private fun wake() {
         askForWindows()
         awake = !locked()
         registerReceiver(screen, IntentFilter().apply {
@@ -119,6 +69,28 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
             addAction(Intent.ACTION_USER_PRESENT)
         })
         refreshButton()
+    }
+
+    fun refreshButton() = if (settings.showButton && awake) bar.attach() else bar.detach()
+
+    /**
+     * The power button. Everything stops, and Freefall gives its accessibility permission back, so that it cannot see or
+     * touch the screen even by mistake. The price: an app cannot take that permission again by itself, so the user has to
+     * switch it on in Android's settings next time.
+     */
+    override fun powerOff() {
+        earlier.clear()
+        getSystemService(ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() }
+        disableSelf() // Android answers with onUnbind, which cleans up the rest.
+    }
+
+    /** In full each time, because Android remembers the last list it was given, also after a restart. */
+    private fun askForWindows() {
+        serviceInfo = AccessibilityServiceInfo().apply {
+            eventTypes = AccessibilityEvent.TYPE_WINDOWS_CHANGED or AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+            flags = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
+        }
     }
 
     /**
@@ -141,7 +113,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     private fun locked() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
     fun openFromTile() {
-        if (!awake || settings.off) return
+        if (!awake) return
         // Close the panel first, or the task would start on it.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
         else performGlobalAction(GLOBAL_ACTION_BACK)
@@ -162,7 +134,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
 
     override fun onUnbind(intent: Intent?): Boolean {
         instance = null
-        if (!settings.off) unregisterReceiver(screen)
+        unregisterReceiver(screen)
         stop()
         voice.close()
         bar.detach()
@@ -181,7 +153,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     override fun submit(text: String, guide: Boolean) = start(text, guide, spoken = false)
 
     private fun start(text: String, guide: Boolean, spoken: Boolean) {
-        if (agent != null || settings.off) return
+        if (agent != null) return
         again = { start(text, guide, spoken) }
         spokenTask = spoken
         aloud = spoken || settings.speak
@@ -361,8 +333,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
 
         override fun forgetScreen() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) clearCache()
-            // Asking again, even for the same, also drops the copy. On the main thread, so never after a power-off.
-            else onMain { if (!settings.off) askForWindows() }
+            else onMain { askForWindows() } // Asking again, even for the same, also drops the copy.
         }
 
         override fun mark(x: Float, y: Float, label: String) = onMain { bar.mark(x, y, label) }

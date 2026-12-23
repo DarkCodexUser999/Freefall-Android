@@ -11,14 +11,14 @@ import android.service.quicksettings.TileService
 class StartTile : TileService() {
     override fun onStartListening() {
         qsTile?.apply {
-            state = if (FreefallService.instance != null && !Settings(this@StartTile).off) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            state = if (FreefallService.instance != null) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             updateTile()
         }
     }
 
     override fun onClick() {
         val service = FreefallService.instance
-        if (service == null || Settings(this).off) openSetup() else service.openFromTile()
+        if (service == null) openSetup() else service.openFromTile()
     }
 
     @SuppressLint("StartActivityAndCollapseDeprecated") // The replacement only exists from Android 14.

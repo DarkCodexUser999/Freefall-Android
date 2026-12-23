@@ -93,6 +93,8 @@ class BarTest {
         bar.listening("open YouTube and search for cats")
         assertEquals(listOf("open YouTube and search for cats"), texts())
         assertEquals(listOf("Cancel", "Done talking"), names())
+        bar.listening("", "Which Anna do you mean, Anna Berg or Anna Lund?")
+        assertEquals(listOf("Which Anna do you mean, Anna Berg or Anna Lund?"), texts())
         bar.touchedOutside()
         assertEquals(listOf("Cancel", "Done talking"), names())
         tap("Done talking"); tap("Cancel")

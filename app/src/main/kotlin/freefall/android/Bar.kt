@@ -69,7 +69,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
     }
 
     private enum class Mode(val width: Int) {
-        RESTING(48), OPEN(196), LISTENING(280), WORKING(48), REPLY(280), QUESTION(300), RESULT(252), PROBLEM(260), TURN_OFF(216)
+        RESTING(48), OPEN(196), LISTENING(280), WORKING(48), REPLY(280), QUESTION(300), RESULT(252), PROBLEM(260), TURN_OFF(264)
     }
 
     private val windows = context.getSystemService(WindowManager::class.java)
@@ -267,8 +267,16 @@ class Bar(private val context: Context, private val settings: Settings, private 
         show(Mode.OPEN, focus = true)
     }
 
-    fun listening(heard: String) {
-        say(heard)
+    /** Shows what was [heard] so far, or before that the [prompt], such as a question to answer. */
+    fun listening(heard: String, prompt: String = "Listening…") {
+        hearing = heard.isNotBlank()
+        if (hearing) {
+            title.text = heard
+            detail.text = ""
+            detail.visible(false)
+        } else {
+            say(prompt)
+        }
         show(Mode.LISTENING)
     }
 
@@ -402,6 +410,9 @@ class Bar(private val context: Context, private val settings: Settings, private 
     }
 
     /** The first sentence large, the rest smaller below it. */
+    /** Whether the bar shows words of the user, and not a question of ours. */
+    private var hearing = false
+
     private fun say(text: String) {
         val end = SENTENCE_END.find(text)?.range?.first?.plus(1) ?: text.length
         title.text = text.substring(0, end).trim()
@@ -431,11 +442,12 @@ class Bar(private val context: Context, private val settings: Settings, private 
         input.visible(mode == Mode.OPEN || mode == Mode.REPLY)
         input.hint = if (mode == Mode.REPLY) "Your answer" else "Ask me"
         words.visible(mode in listOf(Mode.LISTENING, Mode.QUESTION, Mode.RESULT, Mode.PROBLEM, Mode.TURN_OFF))
-        if (mode == Mode.TURN_OFF) say("Turn off? This also takes away the permission. Next time you switch it on in the app.")
-        // While listening, one line that keeps the newest words in sight.
-        title.setSingleLine(mode == Mode.LISTENING)
-        title.ellipsize = if (mode == Mode.LISTENING) TextUtils.TruncateAt.START else null
-        if (mode != Mode.LISTENING) title.maxLines = 5
+        if (mode == Mode.TURN_OFF) say("Turn off? This also removes the permission. To use Freefall again, open the app.")
+        // The user's own words stay on one line that keeps the newest in sight. A question is shown in full.
+        val oneLine = mode == Mode.LISTENING && hearing
+        title.setSingleLine(oneLine)
+        title.ellipsize = if (oneLine) TextUtils.TruncateAt.START else null
+        if (!oneLine) title.maxLines = 5
         cross.visible(mode in listOf(Mode.LISTENING, Mode.QUESTION, Mode.PROBLEM, Mode.TURN_OFF) || mode == Mode.RESULT && marks.isNotEmpty())
         cross.describe(if (mode == Mode.QUESTION || mode == Mode.TURN_OFF) "No" else if (mode == Mode.LISTENING) "Cancel" else "Close")
         pill.setBackgroundResource(if (mode == Mode.QUESTION) R.drawable.bar_confirm else R.drawable.bar)

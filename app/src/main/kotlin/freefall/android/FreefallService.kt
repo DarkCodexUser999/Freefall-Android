@@ -315,7 +315,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
             attempt = null
         }
         if (question != null) return // Its buttons stay on the bar.
-        bar.listening(partial.ifBlank { replying?.question ?: if (followingUp) ANYTHING_ELSE else "Listening…" })
+        bar.listening(partial, replying?.question ?: if (followingUp) ANYTHING_ELSE else "Listening…")
     }
 
     /** Finds out whether the request sounds finished, and has the first step ready in case it is. */

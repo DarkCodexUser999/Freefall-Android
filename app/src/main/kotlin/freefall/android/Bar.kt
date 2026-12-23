@@ -1,5 +1,7 @@
 package freefall.android
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
@@ -19,6 +21,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.PathInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -89,9 +92,10 @@ class Bar(private val context: Context, private val settings: Settings, private 
         setOnClickListener { open() }
         setOnTouchListener(Drag())
     }
+    private val orb = Orb(context)
     private val stop = FrameLayout(context).apply {
-        addView(ImageView(context).apply { symbol(R.drawable.ic_stop, Look.WHITE) }, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
-        addView(Ring(context), MATCH_PARENT, MATCH_PARENT)
+        addView(orb, MATCH_PARENT, MATCH_PARENT)
+        clipChildren = false
         tap("Stop") { actions.stop() }
     }
     private val wave = Wave(context)
@@ -152,6 +156,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
     private val row = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(48)
+        clipChildren = false // The orb's ripple goes a little beyond the button.
         addView(mark, dp(48), dp(48))
         addView(stop, dp(48), dp(48))
         addView(wave, LinearLayout.LayoutParams(dp(32), dp(26)).apply { marginStart = dp(18) })
@@ -159,8 +164,11 @@ class Bar(private val context: Context, private val settings: Settings, private 
         addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         listOf(power, eye, cross, main).forEach { addView(it, dp(44), dp(48)) }
     }
+    private val light = EdgeLight(context)
     private val pill = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
+        clipChildren = false
+        foreground = light
         elevation = dp(6).toFloat()
         addView(question, MATCH_PARENT, WRAP_CONTENT)
         addView(row, MATCH_PARENT, WRAP_CONTENT)
@@ -176,6 +184,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
         // Room for the shadow, which would otherwise be cut off at the edge of the window.
         setPadding(dp(PAD), dp(PAD), dp(PAD), dp(PAD))
         clipToPadding = false
+        clipChildren = false
         filterTouchesWhenObscured = true
         addView(pill, FrameLayout.LayoutParams(dp(48), WRAP_CONTENT, Gravity.END))
         setOnTouchListener { _, event ->
@@ -184,6 +193,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
         }
     }
     private var back: Any? = null
+    private var rolling: ValueAnimator? = null
 
     /**
      * Catches a tap on the app while the user is typing. Touches on the keyboard also count as outside the bar, and
@@ -265,6 +275,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
 
     fun working(step: String) {
         stop.describe("Stop. $step")
+        if (mode != Mode.WORKING) orb.start()
         show(Mode.WORKING)
     }
 
@@ -281,6 +292,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
     }
 
     fun result(text: String) {
+        if (mode == Mode.WORKING) light.run()
         say(text)
         title.maxLines = 5
         // Do not sit on top of what the markers point at.
@@ -325,6 +337,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
 
     fun pointAt(x: Float, y: Float) {
         if (!attached) return
+        if (mode == Mode.WORKING) orb.tapped()
         dotParams.x = x.toInt() - dp(18)
         dotParams.y = y.toInt() - dp(18)
         windows.updateViewLayout(dot, dotParams)
@@ -395,6 +408,9 @@ class Bar(private val context: Context, private val settings: Settings, private 
 
     private fun show(next: Mode, focus: Boolean = false) {
         val opening = mode == Mode.RESTING && next != Mode.RESTING && next != Mode.WORKING
+        val closing = next == Mode.WORKING && mode != Mode.RESTING && mode != Mode.WORKING
+        val before = params.x to pill.layoutParams.width
+        if (mode != next) rolling?.cancel()
         mode = next
         // Only take the keyboard while the user is writing to Freefall, or typing would go here instead of the app.
         typing = focus
@@ -420,8 +436,9 @@ class Bar(private val context: Context, private val settings: Settings, private 
             input.clearFocus()
             if (attached) context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken, 0)
         }
-        place()
+        if (rolling == null) place()
         if (opening) unroll()
+        if (closing) roll(before.first, before.second)
         keyboardMoved()
         if (focus) {
             input.requestFocus()
@@ -491,6 +508,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
             this.width = width
             gravity = if (fromLeft) Gravity.LEFT else Gravity.RIGHT
         }
+        row.gravity = Gravity.CENTER_VERTICAL or (if (fromLeft) Gravity.LEFT else Gravity.RIGHT)
         if (attached) windows.updateViewLayout(root, params)
     }
 
@@ -508,6 +526,41 @@ class Bar(private val context: Context, private val settings: Settings, private 
             start()
         }
     }
+
+    /**
+     * The bar rolls up into the round button. Its window keeps the old place and width until the end: resizing a window
+     * on every frame would stutter.
+     */
+    private fun roll(x: Int, width: Int) {
+        if (!attached || !ValueAnimator.areAnimatorsEnabled()) return
+        val side = if (params.gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.LEFT) 1 else -1
+        val shift = side * (params.x - x)
+        params.x = x
+        params.width = width + 2 * dp(PAD)
+        pill.layoutParams.width = width
+        windows.updateViewLayout(root, params)
+        rolling = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 280
+            interpolator = PathInterpolator(0.3f, 0f, 0.1f, 1f)
+            addUpdateListener {
+                val part = it.animatedValue as Float
+                pill.layoutParams.width = (width + (dp(48) - width) * part).toInt()
+                pill.translationX = shift * part
+                pill.requestLayout()
+            }
+            // Also runs when the next state cuts it short.
+            doOnEnd {
+                rolling = null
+                pill.translationX = 0f
+                place()
+            }
+            start()
+        }
+    }
+
+    private fun ValueAnimator.doOnEnd(work: () -> Unit) = addListener(object : AnimatorListenerAdapter() {
+        override fun onAnimationEnd(animation: Animator) = work()
+    })
 
     /** Moves the button with the finger. A touch that hardly moves is still a tap. */
     private inner class Drag : View.OnTouchListener {

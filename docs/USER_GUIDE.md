@@ -1,6 +1,6 @@
 # User guide
 
-How to install, set up and use Freefall 0.5.0. Read [Privacy and security](../SECURITY.md) before you add a model.
+Everything about installing, setting up and using Freefall 0.5.0. New here? Start with the [easy guide](GETTING_STARTED.md). Read [Privacy and security](../SECURITY.md) before you add a model.
 
 - [Install](#install)
 - [Set up](#set-up)
@@ -16,21 +16,22 @@ How to install, set up and use Freefall 0.5.0. Read [Privacy and security](../SE
 
 ## Install
 
-You need a phone with Android 11 or later. Freefall is not in the Play Store, and there is no ready-made download on GitHub
-yet, so you build the app file (APK) yourself. The steps are in the [contributing guide](../CONTRIBUTING.md#build-the-app).
+You need a phone with Android 11 or later. Freefall is not in the Play Store. Download the APK from the
+[releases page](https://github.com/DarkCodexUser999/Freefall-Android/releases/latest) on your phone and open it. Android asks
+whether your browser may install other apps.
 
-Then either connect the phone with USB debugging on and run
+To check that a download is intact, compare its SHA-256 checksum with the one on the releases page.
+
+You can also [build it yourself](../CONTRIBUTING.md#build-the-app). Connect the phone with USB debugging on and run:
 
 ```sh
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-or copy the APK to the phone and open it there. Android asks whether that app may install other apps.
-
 **Google Play Protect may block it.** In some countries, India among them, it stops apps that use accessibility
 [when they come from a browser, a messaging app or a file manager](https://blog.google/intl/en-in/products/launching-enhanced-fraud-protection-pilot-in-india/),
-because scammers use the same permission. That is a good reason to install only an APK you built yourself or got from
-someone you trust. If you pause Play Protect to install it, turn it back on right afterwards.
+because scammers use the same permission. That is a good reason to install only an APK from the releases page
+above or one you built yourself. If you pause Play Protect to install it, turn it back on right afterwards.
 
 ## Set up
 
@@ -197,7 +198,7 @@ The names differ a little between Android versions.
 | "Allow the microphone in the Freefall app first" | Tap **Microphone** on the setup page |
 | It stops when you did not want it to | Something touched the screen. Keep your fingers off while it works |
 | It is slow | Look at **Last task** at the bottom of the setup page. If most of the time is "waiting for the model", try a faster model, and turn **Check twice** off |
-| A new version will not install over the old one | It was built on another computer and signed with another key. Uninstall the old one first. You will have to enter your settings and key again |
+| A new version will not install over the old one | One was downloaded and the other was built on a computer, so they are signed with different keys. Uninstall the old one first. You will have to enter your settings and key again |
 
 Still stuck? Open an [issue](https://github.com/DarkCodexUser999/Freefall-Android/issues) with your phone model, Android
 version and the text of the message. Leave out API keys and pictures of private screens.

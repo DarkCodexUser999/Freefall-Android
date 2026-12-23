@@ -33,11 +33,14 @@ desktop, rewritten in Kotlin. It is not affiliated with Freefall or OpenAI.
 
 ## Get started
 
-1. [Build the app](CONTRIBUTING.md#build-the-app) and [install it](docs/USER_GUIDE.md#install). There is no ready-made download yet.
-2. Open Freefall and turn on **Phone control**. Android may first ask you to
-   [allow restricted settings](docs/USER_GUIDE.md#set-up).
-3. Tap the round button and type "scroll down". This works without a model.
-4. For real tasks, [choose a model](docs/USER_GUIDE.md#choosing-a-model) and paste your API key. The model's company bills you for its use.
+**[Download the app](https://github.com/DarkCodexUser999/Freefall-Android/releases/latest)** and follow the
+**[easy guide](docs/GETTING_STARTED.md)**. It takes about ten minutes, and you need no computer.
+If the download page is still empty, the file is on its way.
+
+In short: install the APK, turn on **Phone control**, tap the round button and type "scroll down". That works without a
+model. For real tasks, add an API key of the AI company you choose. The company bills you for its use, and some have a free tier.
+
+Would you rather build it yourself? See [Contributing](CONTRIBUTING.md#build-the-app).
 
 ## How it works
 
@@ -72,7 +75,8 @@ Left out on purpose, compared with the desktop version: a voice connection that 
 
 | Page | What is in it |
 |---|---|
-| [User guide](docs/USER_GUIDE.md) | Installing, setting up, every symbol and option, problems and solutions |
+| [Easy guide](docs/GETTING_STARTED.md) | Installing and using it, step by step, for beginners |
+| [User guide](docs/USER_GUIDE.md) | Every symbol and option in detail, problems and solutions |
 | [Privacy and security](SECURITY.md) | What it can see, where that goes, what protects you, how to report a problem |
 | [How it works](docs/ARCHITECTURE.md) | The path of a request, the command language, the design choices |
 | [Contributing](CONTRIBUTING.md) | Building, testing, finding your way in the code, rules for changes |

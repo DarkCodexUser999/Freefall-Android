@@ -31,7 +31,7 @@ The app is then in `app/build/outputs/apk/debug/app-debug.apk`. [Install it](doc
 Android 11 or later.
 
 A debug build is signed with a key that belongs to your computer. Android only installs an update that is signed with the
-same key, so a build from another computer means uninstalling first.
+same key, so switching between your own build and a downloaded one means uninstalling first.
 
 ## Test
 

@@ -113,7 +113,7 @@ Know these before you rely on it.
 - **Short links open without a question**, if they are plain `https` addresses of up to 100 characters with nothing after a
   `?` or `#`.
 - **Your own server over plain `http` is not encrypted.** Others on the same network could read the screen contents and the key.
-- **This is a debug build.** There is no release build yet. Someone who has your unlocked phone and can use USB debugging
+- **This is a debug build**, and so is the APK for download. Someone who has your unlocked phone and can use USB debugging
   can get at the app's private data more easily than with a normal app.
 - **Nobody independent has reviewed the code.**
 

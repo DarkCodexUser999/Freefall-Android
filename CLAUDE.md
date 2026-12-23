@@ -12,8 +12,8 @@ add a line to "Change log" below** with the date, who, what and why. Read it bef
 - `core/`: plain Kotlin, no Android. Commands, prompts, model calls, safety rules, the agent loop. Most tests are here.
 - `app/`: Android. Accessibility service, floating bar, voice, setup screen. Tests use Robolectric (simulated Android).
 - `docs/ARCHITECTURE.md`: how a request flows, and why things are the way they are.
-- `docs/USER_GUIDE.md`: installing and using the app. `SECURITY.md`: what is read and sent, what protects the user and what
-  does not. `CONTRIBUTING.md`: building, testing and rules. A change to behaviour changes these too.
+- `docs/GETTING_STARTED.md`: the short guide for beginners. `docs/USER_GUIDE.md`: installing and using the app, in full.
+  `SECURITY.md`: what is read and sent, what protects the user and what does not. `CONTRIBUTING.md`: building, testing and rules. A change to behaviour changes these too.
 - `docs/images/`: pictures of the real app on an emulator. Take them again when the look changes.
 
 ## Build and test
@@ -74,3 +74,6 @@ files, keystores or personal details, in any commit. Push every finished version
 - 2026-12-23, cloud: documentation for 0.5.0, no change to the app. New README, user guide, privacy and security page,
   contributing guide, and the command language, limits and a diagram in the architecture notes. Pictures come from 0.5.0 on
   an Android 11 emulator, with a stand-in for the model.
+- 2026-12-23, cloud: new easy guide for beginners, and links to a download. Each version gets a GitHub release, tagged like
+  `v0.5.0`, with the APK and its SHA-256 checksum. The repository's owner publishes it, because cloud sessions may not. Sign
+  every APK with the same debug key, so that updates install over each other.

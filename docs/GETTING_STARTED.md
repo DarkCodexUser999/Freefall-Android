@@ -69,13 +69,14 @@ Other companies work too. See [Choosing a model](USER_GUIDE.md#choosing-a-model)
 <p>
   <img src="images/bar.png" width="200" alt="The bar with a typed request">
   <img src="images/confirm.png" width="200" alt="Freefall asking before it sends a message">
-  <img src="images/guide.png" width="200" alt="Show me how: a marker on the Display setting, with the answer below it">
+  <img src="images/working.png" width="200" alt="The circle of light that Freefall shows while it works">
 </p>
 
 Tap the round button. Then:
 
 - **Type:** write what you want and tap the **arrow**.
-- **Talk:** tap the **microphone** and speak.
+- **Talk:** tap the **microphone** and speak. You can pause to think. When the work is done, it asks "Anything else?" and
+  listens again. Say what is next, or "no thanks".
 - **Learn:** write a question and tap the **eye**. It shows you where to tap and touches nothing.
 
 Try these:
@@ -84,13 +85,14 @@ Try these:
 - "Turn on dark mode"
 - "How much battery is left?"
 
-**If it asks you something,** read it, then tap the tick for yes or the cross for no. It asks before most taps that send,
+**If it asks you something,** read it, then tap the tick for yes or the cross for no. If you were talking, you can also say it. It asks before most taps that send,
 delete or pay, **but not before every risky one**. Watch it while it works.
 
 ## 5. Stop it
 
-- **Stop the task:** touch the screen anywhere.
-- **Turn Freefall off:** tap the round button, then the power symbol, and confirm. Open the app to turn it on again.
+- **Stop the task:** touch the screen anywhere, or tap the circle of light.
+- **Turn Freefall off:** tap the round button, then the power symbol, and confirm. This also takes away its
+  permission to control the phone. To use it again, repeat [step 2](#2-let-it-control-the-phone).
 - **Remove it:** uninstall it like any other app. If you no longer need the key, delete it on the page where you made it.
 
 ## If something goes wrong

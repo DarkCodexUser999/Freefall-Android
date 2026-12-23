@@ -1,6 +1,6 @@
 # User guide
 
-Everything about installing, setting up and using Freefall 0.5.0. New here? Start with the [easy guide](GETTING_STARTED.md). Read [Privacy and security](../SECURITY.md) before you add a model.
+Everything about installing, setting up and using Freefall 0.6.0. New here? Start with the [easy guide](GETTING_STARTED.md). Read [Privacy and security](../SECURITY.md) before you add a model.
 
 - [Install](#install)
 - [Set up](#set-up)
@@ -79,7 +79,8 @@ Tap the round button, type what you want, and tap the arrow. Say it the way you 
   <img src="images/guide.png" width="230" alt="Show me how: a marker on the Display setting, with the answer below it">
 </p>
 
-While it works, the bar shrinks to a square in a turning ring, and a dot shows where it taps. Then it shows the answer.
+While it works, the bar rolls up into a circle of flowing light, and a dot shows where it taps. Tap the circle to stop.
+Then it shows the answer.
 **Tap the answer to type your next request.** It remembers your last three requests for ten minutes, so "now do the same for Ben" works.
 
 **Show me how.** Tap the eye instead of the arrow, and Freefall explains the steps and marks where to tap, but touches nothing.
@@ -97,7 +98,8 @@ Long-press a symbol to read its name.
 | Arrow | Do it |
 | Eye | Show me how |
 | Microphone | Talk |
-| Square in a turning ring | Working. Tap to stop |
+| Black circle with two eyes | Resting. Tap to open the bar, drag to move it |
+| Square in a circle of light | Working. Tap to stop |
 | Tick | Yes. While it listens: I am done talking |
 | Cross | No, cancel or close |
 | Round arrow | Try again, after a problem |
@@ -107,14 +109,28 @@ You can also start from Quick Settings, the tiles you see when you pull down fro
 
 ## Talk to it
 
-Tap the microphone and speak. Freefall starts when you have been quiet for two seconds, or sooner after a short command
-such as "go back". Tap the tick to start right away, or the cross to cancel. If you say nothing for eight seconds, it stops
-listening.
+<p>
+  <img src="images/listening.png" width="230" alt="The bar while it listens to a spoken request">
+  <img src="images/working.png" width="230" alt="The circle of light that Freefall shows while it works">
+  <img src="images/next.png" width="230" alt="The bar asks: Anything else?">
+</p>
 
-A spoken request gets a spoken reply. If Freefall has a question for you, it asks aloud and listens for your answer.
+Tap the microphone and speak. It works like a conversation:
 
-There is no wake word like "Hey Google". The microphone is on only after you tap the symbol, or while Freefall waits for
-your spoken answer.
+1. **Take your time.** When you pause, Freefall looks at your words. "Open YouTube" is a complete request, so it starts at
+   once. After "remind me to" it waits several seconds for the rest. When it cannot tell, it starts after two seconds of silence.
+2. **Add something.** If you go on speaking just after it has started, it stops and starts again with everything you said.
+3. **Answer its questions.** It asks when only you know the answer, or before a risky tap. Say the answer, or "yes" or "no".
+   Only a clear yes counts as one.
+4. **Carry on.** When the work is done it says so, asks "Anything else?" and listens for about six seconds. Say the
+   next request, or "no thanks". Staying quiet or touching the screen also ends the conversation.
+
+Tap the tick to start right away, or the cross to cancel. If you say nothing for eight seconds after tapping the microphone,
+it stops listening. Spoken replies need a text-to-speech voice on the phone, which nearly every phone has. Without one, you
+read them.
+
+There is no wake word like "Hey Google". The microphone is on only after you tap the symbol and for the short moments
+above. [What is sent while you speak](../SECURITY.md#what-leaves-the-phone).
 
 ## Commands that need no model
 
@@ -160,12 +176,12 @@ Dry run is a good way to try a new model.
 
 ## Stop it, or turn it off
 
-- **Stop a task:** touch the screen anywhere, or tap the square. Turning the screen off stops it too. If you touch at the very moment
+- **Stop a task:** touch the screen anywhere, or tap the circle. Turning the screen off stops it too. If you touch at the very moment
   Freefall is tapping, touch again.
 - **Turn it off:** open the bar, tap the power symbol and confirm. It stops reading the screen, listening and working in the
-  background, also after a restart, until you open the app again.
-- **Take the permission away as well:** turn Freefall off under Accessibility in Android's settings. After the power symbol
-  alone, Android still lists it as on. [Why](../SECURITY.md#turning-it-off).
+  background, and gives the accessibility permission back to Android.
+- **Turn it on again:** open the app, tap **Phone control**, and turn Freefall on in Android's list. Only you can do this,
+  so no app can wake it behind your back. [More about this](../SECURITY.md#turning-it-off).
 
 ## Keep it running
 
@@ -187,7 +203,7 @@ The names differ a little between Android versions.
 | What you see | What to do |
 |---|---|
 | Android will not let you turn on phone control | Allow restricted settings, as in [Set up](#set-up), step 1 |
-| The button is gone | Unlock the phone. Then check that **On top** is on, open the app in case Freefall was turned off, and see [Keep it running](#keep-it-running) |
+| The button is gone | Unlock the phone. Then check that **On top** is on, open the app and turn **Phone control** on in case Freefall was turned off, and see [Keep it running](#keep-it-running) |
 | "… refused the API key" | Paste the key again, and check that it belongs to the company you chose |
 | "… does not know the model" | Check the spelling of the model name on the company's site |
 | "… is too busy right now (error 503)" | The company's servers are full. Freefall has already tried again a few times. Wait a minute or choose another model |

@@ -1,7 +1,7 @@
 # Privacy and security
 
 Freefall can read your screen and tap for you, and it sends what it reads to an AI model. That is a lot of trust to give
-an app. This page says what it can see, where that goes, what protects you, and what does not. It describes version 0.5.0.
+an app. This page says what it can see, where that goes, what protects you, and what does not. It describes version 0.6.0.
 
 **In short**
 
@@ -16,7 +16,7 @@ an app. This page says what it can see, where that goes, what protects you, and 
 | Permission | Why it is needed | What it makes possible |
 |---|---|---|
 | Accessibility service | To read the controls on screen, take screenshots, tap, swipe and fill in text | Seeing and operating every app on the phone |
-| Microphone | To listen after you tap the microphone symbol. Optional: you can type instead | Recording sound, through the phone's speech service |
+| Microphone | To listen after you tap the microphone symbol, and for a few seconds after a spoken task. Optional: you can type instead | Recording sound, through the phone's speech service |
 | Internet | To reach the model | Sending data |
 
 It does not ask for your contacts, messages, location, files, camera or notifications. It can still see any of these when
@@ -27,11 +27,12 @@ they are on screen during a task.
 | What | When | Where it goes |
 |---|---|---|
 | Your request, the name of the app in front, and the text and position of up to 120 controls on screen | At every step of a task | The model you chose |
+| The words you have spoken so far, with the same list of controls | When you pause while speaking, so that the first step is ready, even if you then go on or cancel | The model you chose |
 | A picture of the screen, at most 1024 pixels on its longer side | When the list of controls says too little, after a mistake, when the model asks for one, and always with "Show me how" | The model you chose |
 | Your last three requests and their results, if less than ten minutes old | With the next request | The model you chose |
 | The name of a control about to be tapped, of others around it, and the text of a dialog | Before each tap, only if **Check twice** is on | The model you chose |
 | An empty connection, with no key and nothing about you. As with any connection, the service sees your internet address | When you open the bar, so that the first answer comes sooner | The model you chose |
-| Your voice | While Freefall is listening | The phone's own speech service, which may process it online. Freefall gets only the text |
+| Your voice | While Freefall is listening: after you tap the microphone, up to about two seconds after a task has started in case you add something, while it waits for an answer, and about six seconds after a spoken task | The phone's own speech service, which may process it online. Freefall gets only the text |
 | Replies to read aloud | After a spoken request, or with **Talk back** on | The phone's own text-to-speech service |
 
 Two things people do not expect:
@@ -122,13 +123,13 @@ Know these before you rely on it.
 | What you do | What it stops | How to undo it |
 |---|---|---|
 | Lock the phone or turn the screen off | The current task. The button disappears | Unlock the phone |
-| Tap the power symbol, then confirm | Reading the screen, screenshots, the microphone, the button and all background work, also after a restart | Open the app |
-| Turn Freefall off under Android's Accessibility settings | The same, and Android takes the permission away | Turn it on there again |
+| Tap the power symbol, then confirm | Reading the screen, screenshots, listening, the button and all background work, also after a restart. The accessibility permission is given back | Open the app, tap **Phone control** and turn it on in Android's settings |
+| Turn Freefall off under Android's Accessibility settings | The same | The same |
 | Uninstall | Everything, and deletes its data | Install it again |
 
-After the power symbol, **Android still lists Freefall as on** under Accessibility. The permission is still there, and the
-app has asked Android to send it nothing. Opening the app, which another app could also do, wakes it. If you want the
-permission gone, turn it off in Android's settings.
+After the power symbol, Android lists Freefall as **off** under Accessibility. No app can switch such a permission on by
+itself, Freefall included: only you can, by hand. The **microphone** permission stays, because an app cannot give that one
+back at once, but nothing of Freefall is running that could use it. You can take it away in Android's settings.
 
 ## Reporting a problem
 

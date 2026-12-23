@@ -13,6 +13,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.TextView
+import freefall.core.Agent
+import freefall.core.Command
+import freefall.core.Device
+import freefall.core.Host
+import freefall.core.Observation
+import freefall.core.Space
 import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -107,5 +113,40 @@ class ConversationTest {
         service.touchedOutside(Long.MAX_VALUE)
         assertEquals(emptyList<String>(), onBar())
         assertTrue(shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).isDestroyed)
+    }
+
+    private fun askYesOrNo(answer: String): String {
+        service.talk()
+        speaker.onInitListener.onInit(TextToSpeech.SUCCESS)
+        pass(300)
+        val field = FreefallService::class.java.getDeclaredField("host").apply { isAccessible = true }
+        val host = field.get(service) as Host
+        FreefallService::class.java.getDeclaredField("aloud").apply { isAccessible = true }.set(service, true)
+        FreefallService::class.java.getDeclaredField("agent").apply { isAccessible = true }
+            .set(service, Agent(Nothing, host, null, Space.PIXELS))
+        var result = "waiting"
+        Thread { result = host.confirm("Tap \"Send\"?").toString() }.start()
+        pass(500)
+        assertTrue(speaker.spokenTextList.last().startsWith("Tap \"Send\"?"))
+        say(answer)
+        pass(3000)
+        return result
+    }
+
+    private object Nothing : Device {
+        override fun glance() = observe()
+        override fun observe() = Observation(1, 1, null, "", emptyList())
+        override fun picture(): String? = null
+        override fun perform(command: Command, screen: Observation): String? = null
+        override fun point(x: Int, y: Int, label: String) = Unit
+    }
+
+    @Test fun aQuestionCanBeAnsweredAloud() {
+        assertEquals("true", askYesOrNo("yes"))
+        assertEquals("false", askYesOrNo("no"))
+    }
+
+    @Test fun anUnclearAnswerIsNotAYes() {
+        assertEquals("waiting", askYesOrNo("yes but later"))
     }
 }

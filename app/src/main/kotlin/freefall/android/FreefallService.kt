@@ -283,6 +283,8 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
 
     override fun answer(yes: Boolean) {
         question?.let {
+            voice.cancel()
+            voice.quiet()
             it.yes = yes
             it.answered.countDown()
         }
@@ -312,11 +314,16 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
             it.agent.stop()
             attempt = null
         }
+        if (question != null) return // Its buttons stay on the bar.
         bar.listening(partial.ifBlank { replying?.question ?: if (followingUp) ANYTHING_ELSE else "Listening…" })
     }
 
     /** Finds out whether the request sounds finished, and has the first step ready in case it is. */
     override fun paused(text: String) {
+        if (question != null) {
+            Speech.yesOrNo(text)?.let(::answer)
+            return
+        }
         if (replying != null) {
             if (Speech.cutOff(text)) voice.goOn(text)
             return
@@ -359,6 +366,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     }
 
     override fun silence() {
+        if (question != null) return
         followingUp = false
         lastAnswer()
     }
@@ -366,7 +374,11 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     override fun loudness(decibels: Float) = bar.hear(decibels)
 
     override fun heard(text: String) {
-        if (replying != null) {
+        if (question != null) {
+            // Anything but a clear yes or no leaves the question open, for the buttons.
+            voice.cancel()
+            Speech.yesOrNo(text)?.let(::answer)
+        } else if (replying != null) {
             voice.cancel()
             reply(text)
         } else if (followingUp && Speech.goodbye(text)) {
@@ -416,11 +428,17 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
                     reacted = true
                     this@FreefallService.question = asked
                     bar.ask(question)
-                    if (aloud) voice.speak(question)
+                    if (aloud) voice.speak("$question Say yes or no.") {
+                        if (this@FreefallService.question === asked) voice.listen(insist = false)
+                    }
                 }
             }
             asked.answered.await(CONFIRM_SECONDS, TimeUnit.SECONDS)
-            main.post { if (this@FreefallService.question === asked) this@FreefallService.question = null }
+            main.post {
+                if (this@FreefallService.question !== asked) return@post
+                this@FreefallService.question = null
+                voice.cancel()
+            }
             // The user's finger may still be on the way up.
             ownTouchUntil = SystemClock.uptimeMillis() + OWN_TOUCH_MS
             return asked.yes

@@ -1,7 +1,7 @@
 # Privacy and security
 
 Freefall can read your screen and tap for you, and it sends what it reads to an AI model. That is a lot of trust to give
-an app. This page says what it can see, where that goes, what protects you, and what does not. It describes version 0.6.0.
+an app. This page says what it can see, where that goes, what protects you, and what does not. It describes version 0.7.0.
 
 **In short**
 
@@ -32,7 +32,7 @@ they are on screen during a task.
 | Your last three requests and their results, if less than ten minutes old | With the next request | The model you chose |
 | The name of a control about to be tapped, of others around it, and the text of a dialog | Before each tap, only if **Check twice** is on | The model you chose |
 | An empty connection, with no key and nothing about you. As with any connection, the service sees your internet address | When you open the bar, so that the first answer comes sooner | The model you chose |
-| Your voice | While Freefall is listening: after you tap the microphone, up to about two seconds after a task has started in case you add something, while it waits for an answer, and about six seconds after a spoken task | The phone's own speech service, which may process it online. Freefall gets only the text |
+| Your voice | While Freefall is listening: after you tap the microphone, up to about two seconds after your last word in case you add something, while it waits for an answer, and about six seconds after a spoken task | The phone's own speech service, which may process it online. Freefall gets only the text |
 | Replies to read aloud | After a spoken request, or with **Talk back** on | The phone's own text-to-speech service |
 
 Two things people do not expect:
@@ -59,8 +59,9 @@ to that server and no further, unless the server passes it on.
 None of it is included in Android's backups or copied to a new phone. The app writes timings, touches that stopped a task,
 and errors to Android's log, but not your requests or your screen.
 
-**To delete a saved key**, or to withdraw your agreement to a model, clear the app's storage in Android's settings (Apps >
-Freefall > Storage) or uninstall it. The setup screen can only replace a key. Then revoke the key on the model company's site.
+**To delete a saved key**, open the model on the setup page and tap **Delete key**. That also takes back your agreement. To
+take back only the agreement, untick the box and tap **Save**. Both stop a task that is running. The key itself still works
+until you revoke it on the model company's site.
 
 ## What protects you
 
@@ -72,7 +73,8 @@ switch off:
 | Action | Rule |
 |---|---|
 | Tapping something whose name contains a risk word (send, post, delete, buy, pay, transfer, sign in and others, in 11 languages) | Asks you first |
-| Tapping anything except Cancel or Close in a dialog that contains a risk word | Asks you first |
+| Tapping a short button that gives permission, calls, installs, shares or agrees (Allow, Call, Install, Share, Accept, Confirm, Subscribe, Clear data and others) | Asks you first |
+| Tapping anything except Cancel or Close in a dialog that contains a risk word, or that asks for one of the things above | Asks you first |
 | Tapping something it cannot identify | Asks you first |
 | Pressing Enter outside a search field | Asks you first, because it may send a message |
 | Opening an email draft, a long link, or a link carrying extra data to a site you did not mention | Asks you first, because a link can carry text off the phone |
@@ -81,6 +83,8 @@ switch off:
 | Operating Freefall's own settings | Refused |
 
 No answer within a minute counts as no, and a no ends the task.
+
+**Without a question:** the flashlight, the volume, playing and pausing, timers and alarms. They can be undone and send nothing.
 
 **You stay in charge.** Touching the screen stops a task. So does the square in the bar, and so does turning the screen
 off. Freefall does not work while the phone is locked.
@@ -103,9 +107,9 @@ risky" leads to a question. It is slower, and it is still a model, so it can als
 
 Know these before you rely on it.
 
-- **The rules match words.** "Allow", "Call", "Install", "Share", "Confirm", "Subscribe" and "Clear data" are not on the
-  list, so a tap on them is not questioned unless a dialog around them contains a risk word. A button with a harmless name
-  can do something serious. **Check twice** catches some of these.
+- **The rules match words.** A button with a harmless or unusual name can do something serious and is not questioned.
+  Words such as "Allow" and "Call" only count on short buttons, not in longer lines of text. **Check twice** catches some of
+  what the rules miss.
 - **Typing is not questioned**, only sending. Switches, including those in Android's settings, can be changed without a
   question.
 - **Only password fields are hidden.** One-time codes, card numbers, balances, messages and photos are treated like

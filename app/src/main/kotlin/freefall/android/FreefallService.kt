@@ -467,13 +467,13 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     }
 
     private val touches = object : PhoneDevice.GestureGuard {
-        override fun before(x: Float, y: Float) {
+        override fun before(x: Float, y: Float, touch: Boolean) {
             ownTouchUntil = Long.MAX_VALUE
             onMain {
                 bar.pointAt(x, y)
-                bar.passThrough(true)
+                if (touch) bar.passThrough(true)
             }
-            Thread.sleep(WINDOW_UPDATE_MS)
+            if (touch) Thread.sleep(WINDOW_UPDATE_MS)
         }
 
         override fun after() {

@@ -42,7 +42,8 @@ class PhoneDevice(
 ) : Device {
     /** Lets taps pass through Freefall's own bar, and marks them as ours rather than the user's. */
     interface GestureGuard {
-        fun before(x: Float, y: Float)
+        /** [touch] is false when Android presses the control itself, so that nothing can land on the bar. */
+        fun before(x: Float, y: Float, touch: Boolean = true)
         fun after()
 
         /**
@@ -57,6 +58,7 @@ class PhoneDevice(
 
     private val reader = ScreenReader(service)
     private var tree: ScreenTree? = null
+    private var treeAt = 0L
     private var scale = 1f
 
     /** What the screen showed before the last action, to notice when the action has had its effect. */
@@ -89,6 +91,7 @@ class PhoneDevice(
 
     private fun observation(screen: Rect, seen: ScreenTree): Observation {
         tree = seen
+        treeAt = SystemClock.uptimeMillis()
         scale = minOf(1f, MAX_SIDE / max(screen.width(), screen.height()).toFloat())
         val width = (screen.width() * scale).toInt()
         val height = (screen.height() * scale).toInt()
@@ -151,7 +154,7 @@ class PhoneDevice(
         if (box.isEmpty) return CHANGED
         if (node.isClickable) {
             // Android reports even this as a touch outside our bar, so it has to be marked as ours too.
-            gestures.before(box.exactCenterX(), box.exactCenterY())
+            gestures.before(box.exactCenterX(), box.exactCenterY(), touch = false)
             val clicked = try {
                 node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             } finally {
@@ -286,7 +289,13 @@ class PhoneDevice(
         before = null
         val start = SystemClock.uptimeMillis()
         gestures.forgetScreen()
+        val known = tree
+        if (old == null && known != null) {
+            // Nothing was done since the last look, so two looks that agree are enough.
+            Thread.sleep((treeAt + LOOK_EVERY_MS - start).coerceIn(0, LOOK_EVERY_MS))
+        }
         var last = reader.read(screen)
+        if (old == null && known != null && last.elements.isNotEmpty() && last.sameAs(known)) return last
         var forgot = start
         var stillSince = SystemClock.uptimeMillis()
         while (true) {

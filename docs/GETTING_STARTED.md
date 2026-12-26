@@ -81,6 +81,7 @@ Tap the round button. Then:
 
 Try these:
 
+- "Turn on the flashlight" or "set a timer for 5 minutes" (these need no key)
 - "Open YouTube and search for lofi music"
 - "Turn on dark mode"
 - "How much battery is left?"
@@ -94,6 +95,7 @@ delete or pay, **but not before every risky one**. Watch it while it works.
 - **Turn Freefall off:** tap the round button, then the power symbol, and confirm. This also takes away its
   permission to control the phone. To use it again, repeat [step 2](#2-let-it-control-the-phone).
 - **Remove it:** uninstall it like any other app. If you no longer need the key, delete it on the page where you made it.
+- **Remove only the key:** open the model on the setup page and tap **Delete key**.
 
 ## If something goes wrong
 

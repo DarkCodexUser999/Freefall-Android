@@ -1,6 +1,6 @@
 # User guide
 
-Everything about installing, setting up and using Freefall 0.6.0. New here? Start with the [easy guide](GETTING_STARTED.md). Read [Privacy and security](../SECURITY.md) before you add a model.
+Everything about installing, setting up and using Freefall 0.7.0. New here? Start with the [easy guide](GETTING_STARTED.md). Read [Privacy and security](../SECURITY.md) before you add a model.
 
 - [Install](#install)
 - [Set up](#set-up)
@@ -134,8 +134,8 @@ above. [What is sent while you speak](../SECURITY.md#what-leaves-the-phone).
 
 ## Commands that need no model
 
-These work at once, without a key, and send nothing on your screen to a model. They must be in English. For anything else you
-can use any language your model knows.
+These work at once, without a key, and send nothing on your screen to a model. They must be in English, or in the few Hindi
+phrases below. For anything else you can use any language your model knows.
 
 | Say or type | What happens |
 |---|---|
@@ -143,14 +143,19 @@ can use any language your model knows.
 | "page down", "page up" | Scrolls most of a screen |
 | "go back", "go home" | Like the phone's own buttons |
 | "recent apps", "show notifications" | Opens them |
-| "open Maps" | Opens an installed app |
+| "open Maps", "WhatsApp kholo" | Opens an installed app, also when the name was heard a little wrong |
+| "turn on the flashlight", "torch off", "torch on karo" | Switches the light |
+| "volume up", "turn down the volume", "mute", "unmute" | Changes the sound of music and videos |
+| "play", "pause the music", "next song", "previous song" | Controls the app that played last |
+| "set a timer for 5 minutes" | Starts a timer in the clock app |
+| "set an alarm for 7:30 am", "wake me up at 6 am" | Sets an alarm. Without am or pm the model decides |
 | "search YouTube for cats", "search cats on Google" | Opens the results |
 
 ## When it asks you something
 
-**A yes or no question** appears before a tap that looks like sending, deleting, paying or signing in, and when Freefall
-cannot tell what it would tap. Read it, then tap the tick or the cross. No answer within a minute counts as no. A no ends
-the task.
+**A yes or no question** appears before a tap that looks like sending, deleting, paying, signing in, calling, installing
+or giving permission, and when Freefall cannot tell what it would tap. Read it, then tap the tick or the cross. No answer
+within a minute counts as no. A no ends the task.
 
 **An open question** appears when only you know the answer, such as which Anna you mean. Type or say it, and the task goes
 on. After five minutes without an answer the task ends.

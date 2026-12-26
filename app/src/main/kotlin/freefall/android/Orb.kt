@@ -154,9 +154,11 @@ class EdgeLight(context: Context) : Drawable() {
     private val ease = PathInterpolator(0.35f, 0.1f, 0.3f, 1f)
     internal var time = END
 
-    fun run() {
+    /** Starts [after] a while, in milliseconds, when the bar has its new shape. */
+    fun run(after: Long) {
         if (!ValueAnimator.areAnimatorsEnabled()) return
         ValueAnimator.ofFloat(0f, END).apply {
+            startDelay = after
             duration = (END * 1000).toLong()
             interpolator = LinearInterpolator() // Each colour eases on its own, below.
             addUpdateListener {

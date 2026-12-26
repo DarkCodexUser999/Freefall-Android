@@ -184,7 +184,9 @@ class BarTest {
         bar.open()
         assertEquals(Gravity.RIGHT, side())
         bar.close()
+        bar.detach()
         settings.buttonPosition = screen - 48 to 100 // At the left edge.
+        setUp()
         bar.open()
         assertEquals(Gravity.LEFT, side())
         assertTrue(params(root()).x >= 0)

@@ -6,6 +6,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.Editable
@@ -21,7 +22,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
-import android.view.animation.DecelerateInterpolator
 import android.view.animation.PathInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -163,9 +163,11 @@ class Bar(private val context: Context, private val settings: Settings, private 
         listOf(power, eye, cross, main).forEach { addView(it, dp(44), dp(48)) }
     }
     private val light = EdgeLight(context)
+    private val shell = Shell(dp(28).toFloat())
     private val pill = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         clipChildren = false
+        background = shell
         foreground = light
         elevation = dp(6).toFloat()
         addView(question, MATCH_PARENT, WRAP_CONTENT)
@@ -191,7 +193,10 @@ class Bar(private val context: Context, private val settings: Settings, private 
         }
     }
     private var back: Any? = null
-    private var rolling: ValueAnimator? = null
+    private var morph: ValueAnimator? = null
+
+    /** Where the round button is, in pixels from the right and top edges. */
+    private var position = settings.buttonPosition ?: (dp(12) to dp(48))
 
     /**
      * Catches a tap on the app while the user is typing. Touches on the keyboard also count as outside the bar, and
@@ -254,6 +259,8 @@ class Bar(private val context: Context, private val settings: Settings, private 
     fun detach() {
         if (!attached) return
         attached = false
+        morph?.cancel()
+        shell.morph(null, 1f)
         clearMarks()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             (back as? OnBackInvokedCallback)?.let { root.findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(it) }
@@ -302,7 +309,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
 
     fun result(text: String) {
         if (mode == Mode.WORKING) {
-            light.run()
+            light.run(after = MORPH_MS)
             pleased = true
         }
         say(text)
@@ -423,10 +430,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
     }
 
     private fun show(next: Mode, focus: Boolean = false) {
-        val opening = mode == Mode.RESTING && next != Mode.RESTING && next != Mode.WORKING
-        val closing = next == Mode.WORKING && mode != Mode.RESTING && mode != Mode.WORKING
-        val before = params.x to pill.layoutParams.width
-        if (mode != next) rolling?.cancel()
+        val fresh = mode != next
         mode = next
         // Only take the keyboard while the user is writing to Freefall, or typing would go here instead of the app.
         typing = focus
@@ -452,7 +456,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
         if (!oneLine) title.maxLines = 5
         cross.visible(mode in listOf(Mode.LISTENING, Mode.QUESTION, Mode.PROBLEM, Mode.TURN_OFF) || mode == Mode.RESULT && marks.isNotEmpty())
         cross.describe(if (mode == Mode.QUESTION || mode == Mode.TURN_OFF) "No" else if (mode == Mode.LISTENING) "Cancel" else "Close")
-        pill.setBackgroundResource(if (mode == Mode.QUESTION) R.drawable.bar_confirm else R.drawable.bar)
+        shell.skin = context.getDrawable(if (mode == Mode.QUESTION) R.drawable.bar_confirm else R.drawable.bar)
         mainButton()
 
         params.flags = if (typing) TYPING_FLAGS else IDLE_FLAGS
@@ -462,9 +466,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
             input.clearFocus()
             if (attached) context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken, 0)
         }
-        if (rolling == null) place()
-        if (opening) unroll()
-        if (closing) roll(before.first, before.second)
+        flow(fresh)
         keyboardMoved()
         if (focus) {
             input.requestFocus()
@@ -505,7 +507,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
     private fun typedOrNot() {
         if (mode != Mode.OPEN && mode != Mode.REPLY) return
         mainButton()
-        place()
+        flow(fresh = false)
     }
 
     private fun width(): Int {
@@ -517,75 +519,112 @@ class Bar(private val context: Context, private val settings: Settings, private 
     private fun place() {
         val screen = context.resources.displayMetrics
         val round = dp(48)
-        val (right, top) = settings.buttonPosition ?: (dp(12) to dp(48))
+        val (right, top) = position
         val left = screen.widthPixels - right - round
         val fromLeft = left + round / 2 < screen.widthPixels / 2
         val width = width()
-        val edge = if (mode == Mode.RESTING || mode == Mode.WORKING) 0 else dp(12)
+        val edge = if (mode == Mode.RESTING || mode == Mode.WORKING) dp(PAD) else dp(12)
         val x = (if (fromLeft) left else right).coerceIn(edge, maxOf(edge, screen.widthPixels - width - edge))
         // Above the keyboard, wherever the button is.
         val y = if (typing) minOf(top, screen.heightPixels * 2 / 5) else top
+        val side = if (fromLeft) Gravity.LEFT else Gravity.RIGHT
 
-        params.gravity = (if (atBottom) Gravity.BOTTOM else Gravity.TOP) or (if (fromLeft) Gravity.LEFT else Gravity.RIGHT)
+        params.gravity = (if (atBottom) Gravity.BOTTOM else Gravity.TOP) or side
         params.x = x - dp(PAD)
         params.y = (if (atBottom) dp(64) else y) - dp(PAD)
         params.width = width + 2 * dp(PAD)
+        params.height = WRAP_CONTENT
         pill.layoutParams = (pill.layoutParams as FrameLayout.LayoutParams).apply {
             this.width = width
-            gravity = if (fromLeft) Gravity.LEFT else Gravity.RIGHT
+            gravity = side
+            setMargins(0, 0, 0, 0)
         }
-        row.gravity = Gravity.CENTER_VERTICAL or (if (fromLeft) Gravity.LEFT else Gravity.RIGHT)
+        row.gravity = Gravity.CENTER_VERTICAL or side
         if (attached) windows.updateViewLayout(root, params)
     }
 
-    private fun unroll() {
-        if (!ValueAnimator.areAnimatorsEnabled()) return
-        val full = width()
-        ValueAnimator.ofInt(full * 6 / 10, full).apply {
-            duration = 160
-            interpolator = DecelerateInterpolator()
-            addUpdateListener {
-                // The state may have changed meanwhile, and its width with it.
-                pill.layoutParams.width = if (width() == full) it.animatedValue as Int else width()
-                pill.requestLayout()
-            }
-            start()
-        }
+    /** Where the black body is on the screen: how far its near and far side are from the edge the bar holds on to. */
+    private class Spot(val gravity: Int, val near: Int, val far: Int, val top: Int, val bottom: Int)
+
+    private fun spot(): Spot? {
+        if (!attached || pill.width == 0) return null
+        val body = shell.visible()
+        val margins = pill.layoutParams as FrameLayout.LayoutParams
+        val x = params.x + dp(PAD) + margins.leftMargin + margins.rightMargin
+        val y = params.y + dp(PAD) + margins.topMargin
+        val toTheLeft = params.gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.LEFT
+        return Spot(
+            params.gravity,
+            x + if (toTheLeft) body.left else pill.width - body.right,
+            x + if (toTheLeft) body.right else pill.width - body.left,
+            y + body.top, y + body.bottom,
+        )
     }
 
     /**
-     * The bar rolls up into the round button. Its window keeps the old place and width until the end: resizing a window
-     * on every frame would stutter.
+     * Moves the bar to its new place and lets its body flow there from where it is now. Meanwhile the window covers both,
+     * because resizing a window on every frame would stutter. [fresh] content fades in on the way.
      */
-    private fun roll(x: Int, width: Int) {
-        if (!attached || !ValueAnimator.areAnimatorsEnabled()) return
-        val side = if (params.gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.LEFT) 1 else -1
-        val shift = side * (params.x - x)
-        params.x = x
-        params.width = width + 2 * dp(PAD)
-        pill.layoutParams.width = width
+    private fun flow(fresh: Boolean) {
+        val old = spot()
+        morph?.cancel()
+        place()
+        if (old == null || old.gravity != params.gravity || !ValueAnimator.areAnimatorsEnabled()) return
+
+        val width = params.width - 2 * dp(PAD)
+        pill.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        val near = params.x + dp(PAD)
+        val top = params.y + dp(PAD)
+        val far = near + width
+        val bottom = top + pill.measuredHeight
+        if (!fresh && old.near == near && old.far == far && old.top == top && old.bottom == bottom) return
+
+        val toTheLeft = params.gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.LEFT
+        val start = if (toTheLeft) Rect(old.near - near, old.top - top, old.far - near, old.bottom - top)
+        else Rect(far - old.far, old.top - top, far - old.near, old.bottom - top)
+
+        params.x = minOf(near, old.near) - dp(PAD)
+        params.y = minOf(top, old.top) - dp(PAD)
+        params.width = maxOf(far, old.far) - params.x + dp(PAD)
+        params.height = maxOf(bottom, old.bottom) - params.y + dp(PAD)
+        (pill.layoutParams as FrameLayout.LayoutParams).apply {
+            val aside = near - dp(PAD) - params.x
+            if (toTheLeft) leftMargin = aside else rightMargin = aside
+            topMargin = top - dp(PAD) - params.y
+        }
+        pill.requestLayout()
         windows.updateViewLayout(root, params)
-        rolling = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 280
-            interpolator = PathInterpolator(0.3f, 0f, 0.1f, 1f)
-            addUpdateListener {
-                val part = it.animatedValue as Float
-                pill.layoutParams.width = (width + (dp(48) - width) * part).toInt()
-                pill.translationX = shift * part
-                pill.requestLayout()
-            }
-            // Also runs when the next state cuts it short.
-            doOnEnd {
-                rolling = null
-                pill.translationX = 0f
-                place()
+
+        fun step(part: Float) {
+            shell.morph(start, part)
+            if (fresh) listOf(question, row).forEach { it.alpha = ((part - 0.3f) / 0.6f).coerceIn(0f, 1f) }
+        }
+        pill.clipToOutline = true // Words must not show outside the body while it is still small.
+        step(0f)
+        morph = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = MORPH_MS
+            interpolator = PathInterpolator(0.25f, 0.1f, 0.1f, 1f)
+            addUpdateListener { step(it.animatedValue as Float) }
+            doOnEnd { cut ->
+                morph = null
+                // When the next state cuts this short, the body flows on from where it was.
+                if (!cut) shell.morph(null, 1f)
+                listOf(question, row).forEach { it.alpha = 1f }
+                pill.clipToOutline = false
+                if (!cut && attached) place()
             }
             start()
         }
     }
 
-    private fun ValueAnimator.doOnEnd(work: () -> Unit) = addListener(object : AnimatorListenerAdapter() {
-        override fun onAnimationEnd(animation: Animator) = work()
+    private fun ValueAnimator.doOnEnd(work: (cut: Boolean) -> Unit) = addListener(object : AnimatorListenerAdapter() {
+        private var cut = false
+
+        override fun onAnimationCancel(animation: Animator) {
+            cut = true
+        }
+
+        override fun onAnimationEnd(animation: Animator) = work(cut)
     })
 
     /** Moves the button with the finger. A touch that hardly moves is still a tap. */
@@ -601,20 +640,21 @@ class Bar(private val context: Context, private val settings: Settings, private 
                 MotionEvent.ACTION_DOWN -> {
                     fromX = event.rawX
                     fromY = event.rawY
-                    start = settings.buttonPosition ?: (dp(12) to dp(48))
+                    start = position
                     moving = false
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - fromX
                     val dy = event.rawY - fromY
                     if (!moving && maxOf(abs(dx), abs(dy)) < slop) return true
+                    if (!moving) morph?.end()
                     moving = true
                     val screen = context.resources.displayMetrics
-                    settings.buttonPosition = (start.first - dx.toInt()).coerceIn(0, maxOf(0, screen.widthPixels - view.width)) to
+                    position = (start.first - dx.toInt()).coerceIn(0, maxOf(0, screen.widthPixels - view.width)) to
                         (start.second + dy.toInt()).coerceIn(0, maxOf(0, screen.heightPixels - view.height))
                     place()
                 }
-                MotionEvent.ACTION_UP -> if (!moving) view.performClick()
+                MotionEvent.ACTION_UP -> if (moving) settings.buttonPosition = position else view.performClick()
             }
             return true
         }
@@ -649,6 +689,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
 
     private companion object {
         const val PAD = 8
+        const val MORPH_MS = 280L
         val SENTENCE_END = Regex("[.?!]\\s")
         const val TYPING_FLAGS = LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         const val IDLE_FLAGS = TYPING_FLAGS or LayoutParams.FLAG_NOT_FOCUSABLE

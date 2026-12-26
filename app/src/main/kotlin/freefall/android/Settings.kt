@@ -85,6 +85,11 @@ class Settings(context: Context) {
         prefs.edit().putString("key_$vendor", Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
     }
 
+    /** Deletes the key, and nothing goes to this company until the user agrees again. */
+    fun forget(vendor: Vendor) = prefs.edit().remove("key_$vendor").remove("consent_$vendor").apply()
+
+    fun withdraw(vendor: Vendor) = prefs.edit().remove("consent_$vendor").apply()
+
     private fun key(vendor: Vendor): String {
         val sealed = prefs.getString("key_$vendor", null)?.let { Base64.decode(it, Base64.NO_WRAP) } ?: return ""
         return try {

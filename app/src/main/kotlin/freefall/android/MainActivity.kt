@@ -3,6 +3,7 @@ package freefall.android
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -52,6 +53,7 @@ class MainActivity : Activity() {
     private lateinit var model: EditText
     private lateinit var key: EditText
     private lateinit var consent: CheckBox
+    private lateinit var delete: View
     private lateinit var running: Row
     private lateinit var runningHelp: View
     private lateinit var speed: TextView
@@ -145,6 +147,11 @@ class MainActivity : Activity() {
             listOf(company, address, model, key).forEach { addView(it, MATCH_PARENT, dp(48)) }
             addView(consent, MATCH_PARENT, WRAP_CONTENT)
             addView(button("Save") { save() }, MATCH_PARENT, dp(48))
+            delete = text("Delete key", 16f, 700, Look.CORAL).apply {
+                gravity = Gravity.CENTER
+                setOnClickListener { askToDelete() }
+            }
+            addView(delete, MATCH_PARENT, dp(44))
         }
         return column(0).apply {
             background = card()
@@ -302,12 +309,38 @@ class MainActivity : Activity() {
             vendor.needsKey -> "API key"
             else -> "API key, if it needs one"
         }
+        delete.visibility = if (settings.hasKey(vendor)) View.VISIBLE else View.GONE
         consent.text = "While a task runs, send pictures of my screen, the text on it and my request to " +
             (if (vendor == Vendor.CUSTOM) "this server" else vendor.title) + ". This can include private things."
         consent.isChecked = settings.consented(vendor)
     }
 
+    private fun askToDelete() {
+        AlertDialog.Builder(this)
+            .setTitle("Delete the ${chosen.title} key?")
+            .setMessage("Freefall forgets it and sends nothing more to ${if (chosen == Vendor.CUSTOM) "this server" else chosen.title}. The key itself keeps working until you delete it on their site too.")
+            .setNegativeButton("Keep", null)
+            .setPositiveButton("Delete") { _, _ ->
+                settings.forget(chosen)
+                withdrawn("Key deleted.")
+            }
+            .show()
+    }
+
+    /** A task that is still running must not go on sending. */
+    private fun withdrawn(message: String) {
+        FreefallService.instance?.stop()
+        fill(chosen)
+        showStatus()
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
     private fun save() {
+        if (!consent.isChecked && settings.consented(chosen)) {
+            settings.withdraw(chosen)
+            withdrawn("Freefall sends nothing more to ${if (chosen == Vendor.CUSTOM) "this server" else chosen.title} until you agree again.")
+            return
+        }
         val typed = key.text.toString()
         val url = if (chosen == Vendor.CUSTOM) address.text.toString().trim() else chosen.baseUrl
         val haveKey = if (typed.isNotBlank() || settings.hasKey(chosen)) "set" else ""

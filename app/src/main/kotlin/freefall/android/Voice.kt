@@ -80,9 +80,16 @@ class Voice(private val context: Context, private val events: Events) {
 
     /** [text] makes sense as it stands. Ignored when the user has gone on talking since. */
     fun finished(text: String) {
-        val heard = dictation?.text ?: return
-        if (!finishing && accepted == null && Speech.same(heard, text)) accept(heard)
+        val listening = dictation ?: return
+        if (finishing || accepted != null || !Speech.same(listening.text, text)) return
+        val wait = listening.untilSettled(SystemClock.elapsedRealtime())
+        main.removeCallbacks(settled)
+        complete = text
+        if (wait > 0) main.postDelayed(settled, wait) else accept(listening.text)
     }
+
+    private var complete = ""
+    private val settled = Runnable { finished(complete) }
 
     /** [text] is clearly not all of it. */
     fun goOn(text: String) {
@@ -96,7 +103,10 @@ class Voice(private val context: Context, private val events: Events) {
         accepted = text
         extended = false
         main.removeCallbacks(tick)
-        main.postDelayed(close, LINGER_MS)
+        main.removeCallbacks(settled)
+        // The longer it has been quiet already, the less likely it is that more follows. The reply waits for this.
+        val quiet = dictation?.quietFor(SystemClock.elapsedRealtime()) ?: 0
+        main.postDelayed(close, (LINGER_MS - quiet).coerceAtLeast(LINGER_AT_LEAST_MS))
         events.heard(text)
     }
 
@@ -106,7 +116,7 @@ class Voice(private val context: Context, private val events: Events) {
         finishing = false
         busyRetries = 0
         accepted = null
-        listOf(tick, finish, restart, close).forEach(main::removeCallbacks)
+        listOf(tick, finish, restart, close, settled).forEach(main::removeCallbacks)
         recognizer?.destroy()
         recognizer = null
     }
@@ -262,7 +272,7 @@ class Voice(private val context: Context, private val events: Events) {
                 // Somebody is talking: wait for the words. Once, because it may be a television.
                 extended = true
                 main.removeCallbacks(close)
-                main.postDelayed(close, LINGER_MS)
+                main.postDelayed(close, VOICE_MS)
             }
         }
 
@@ -331,7 +341,13 @@ class Voice(private val context: Context, private val events: Events) {
     private companion object {
         const val SILENCE_MS = 2000L
         const val LAST_WORDS_MS = 1500L
-        const val LINGER_MS = 1500L
+
+        /** How long after the last word more of the request may still come. */
+        const val LINGER_MS = 2200L
+        const val LINGER_AT_LEAST_MS = 600L
+
+        /** How long to wait for words once somebody is heard talking. */
+        const val VOICE_MS = 1500L
         const val FOLLOW_UP_MS = 6000L
     }
 }

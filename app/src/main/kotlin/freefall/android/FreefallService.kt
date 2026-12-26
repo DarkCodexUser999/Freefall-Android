@@ -162,11 +162,27 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     /** Connects ahead of time, but only to a model the user has already agreed to use. */
     override fun opened() {
         endConversation()
+        connect()
+    }
+
+    /**
+     * A spoken request gets [spare] connections: when the user goes on talking, the question that was already on its way
+     * is dropped, and its connection with it.
+     */
+    private fun connect(spare: Int = 0) {
         val now = SystemClock.elapsedRealtime()
         val config = settings.config()
-        if (config.problem() != null || !settings.consented(config.vendor) || now - warmedUp < WARM_MS && warmedUp > 0) return
-        warmedUp = now
-        thread(name = "freefall-connect") { HttpPlanner.warmUp(config) }
+        if (config.problem() != null || !settings.consented(config.vendor)) return
+        val first = if (warmedUp == 0L || now - warmedUp >= WARM_MS) 1 else 0
+        if (first == 1) warmedUp = now
+        repeat(first + spare) { thread(name = "freefall-connect") { HttpPlanner.warmUp(config) } }
+    }
+
+    private fun dropAttempt() {
+        val early = attempt ?: return
+        attempt = null
+        early.agent.stop()
+        connect(spare = 1)
     }
 
     override fun submit(text: String, guide: Boolean) = start(text, guide, spoken = false)
@@ -246,6 +262,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
 
     private fun followUp() {
         followingUp = true
+        connect(spare = 1)
         voice.listen(insist = false)
     }
 
@@ -262,7 +279,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     override fun talk() {
         endConversation()
         again = ::talk
-        opened()
+        connect(spare = 1)
         voice.listen()
     }
 
@@ -309,11 +326,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     }
 
     override fun hearing(partial: String) {
-        attempt?.let {
-            if (Speech.same(it.text, partial)) return@let
-            it.agent.stop()
-            attempt = null
-        }
+        if (attempt?.let { Speech.same(it.text, partial) } == false) dropAttempt()
         if (question != null) return // Its buttons stay on the bar.
         bar.listening(partial, replying?.question ?: if (followingUp) ANYTHING_ELSE else "Listening…")
     }
@@ -333,7 +346,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
             return
         }
         val early = Attempt(text, newAgent(guide = false))
-        attempt?.agent?.stop()
+        dropAttempt()
         attempt = early
         thread(name = "freefall-listen") {
             val verdict = try {

@@ -157,6 +157,8 @@ class BarTest {
     @Test fun gesturesPassThroughTheBar() {
         bar.passThrough(true)
         assertTrue(flag(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE))
+        bar.result("Almost there.")
+        assertTrue(flag(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE))
         bar.passThrough(false)
         assertFalse(flag(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE))
     }

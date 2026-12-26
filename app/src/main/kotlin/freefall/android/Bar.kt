@@ -276,7 +276,13 @@ class Bar(private val context: Context, private val settings: Settings, private 
 
     /** Shows what was [heard] so far, or before that the [prompt], such as a question to answer. */
     fun listening(heard: String, prompt: String = "Listening…") {
+        val going = mode == Mode.LISTENING && hearing
         hearing = heard.isNotBlank()
+        if (going && hearing) {
+            // New words arrive several times a second, and nothing else changes with them.
+            title.text = heard
+            return
+        }
         if (hearing) {
             title.text = heard
             detail.text = ""
@@ -291,7 +297,8 @@ class Bar(private val context: Context, private val settings: Settings, private 
 
     fun working(step: String) {
         stop.describe("Stop. $step")
-        if (mode != Mode.WORKING) orb.start()
+        if (mode == Mode.WORKING) return
+        orb.start()
         show(Mode.WORKING)
     }
 
@@ -433,6 +440,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
         val fresh = mode != next
         mode = next
         // Only take the keyboard while the user is writing to Freefall, or typing would go here instead of the app.
+        val hadKeyboard = typing
         typing = focus
 
         if (mode == Mode.RESTING && pleased) {
@@ -459,12 +467,14 @@ class Bar(private val context: Context, private val settings: Settings, private 
         shell.skin = context.getDrawable(if (mode == Mode.QUESTION) R.drawable.bar_confirm else R.drawable.bar)
         mainButton()
 
-        params.flags = if (typing) TYPING_FLAGS else IDLE_FLAGS
+        // Keeps a gesture that is under way from landing on the bar.
+        val passing = params.flags and LayoutParams.FLAG_NOT_TOUCHABLE
+        params.flags = (if (typing) TYPING_FLAGS else IDLE_FLAGS) or passing
         // Taps by an app do not count as use, so a long task would otherwise be cut short by the screen timeout.
         if (mode in listOf(Mode.LISTENING, Mode.WORKING, Mode.QUESTION)) params.flags = params.flags or LayoutParams.FLAG_KEEP_SCREEN_ON
         if (!typing) {
             input.clearFocus()
-            if (attached) context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken, 0)
+            if (attached && hadKeyboard) context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken, 0)
         }
         flow(fresh)
         keyboardMoved()

@@ -88,7 +88,6 @@ class Bar(private val context: Context, private val settings: Settings, private 
         isClickable = true
         defaultFocusHighlightEnabled = false // It is square, and this is round.
         setOnClickListener { open() }
-        setOnTouchListener(Drag())
     }
     private val orb = Orb(context)
     private val stop = FrameLayout(context).apply {
@@ -188,10 +187,22 @@ class Bar(private val context: Context, private val settings: Settings, private 
         filterTouchesWhenObscured = true
         addView(pill, FrameLayout.LayoutParams(dp(48), WRAP_CONTENT, Gravity.END))
         setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) actions.touchedOutside(event.eventTime)
+            // Beside the bar, within its window, is outside as well.
+            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE || event.actionMasked == MotionEvent.ACTION_DOWN) actions.touchedOutside(event.eventTime)
             false
         }
     }
+
+    /** Takes the touches on the round button. The button itself is drawn by the bar's window. */
+    private val grip = View(context).apply {
+        setOnClickListener { if (mode == Mode.WORKING) stop.performClick() else open() }
+        setOnTouchListener(Drag())
+    }
+    private val gripParams = LayoutParams(dp(48), dp(48), LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, IDLE_FLAGS, PixelFormat.TRANSLUCENT)
+        .apply { title = "Freefall button" }
+
+    /** Touches are Freefall's own at the moment, and meant for the app underneath. */
+    private var passing = false
     private var back: Any? = null
     private var morph: ValueAnimator? = null
 
@@ -245,6 +256,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
         if (attached) return
         windows.addView(curtain, curtainParams) // First, so that it lies under the bar.
         windows.addView(root, params)
+        windows.addView(grip, gripParams)
         windows.addView(dot, dotParams)
         attached = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -266,7 +278,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
             (back as? OnBackInvokedCallback)?.let { root.findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(it) }
         }
         // At once, without a fade: this also runs as the screen turns off.
-        listOf(root, dot, curtain).forEach(windows::removeViewImmediate)
+        listOf(root, grip, dot, curtain).forEach(windows::removeViewImmediate)
     }
 
     fun open() {
@@ -297,7 +309,10 @@ class Bar(private val context: Context, private val settings: Settings, private 
 
     fun working(step: String) {
         stop.describe("Stop. $step")
-        if (mode == Mode.WORKING) return
+        if (mode == Mode.WORKING) {
+            grip.describe("Stop. $step")
+            return
+        }
         orb.start()
         show(Mode.WORKING)
     }
@@ -357,9 +372,12 @@ class Bar(private val context: Context, private val settings: Settings, private 
 
     /** While a gesture runs, it must land on the app and not on this bar. */
     fun passThrough(on: Boolean) {
-        val flags = params.flags
-        params.flags = if (on) flags or LayoutParams.FLAG_NOT_TOUCHABLE else flags and LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        if (attached && params.flags != flags) windows.updateViewLayout(root, params)
+        if (passing == on) return
+        passing = on
+        shareTouches()
+        if (!attached) return
+        windows.updateViewLayout(root, params)
+        windows.updateViewLayout(grip, gripParams)
     }
 
     fun pointAt(x: Float, y: Float) {
@@ -474,9 +492,9 @@ class Bar(private val context: Context, private val settings: Settings, private 
         shell.skin = context.getDrawable(if (mode == Mode.QUESTION) R.drawable.bar_confirm else R.drawable.bar)
         mainButton()
 
-        // Keeps a gesture that is under way from landing on the bar.
-        val passing = params.flags and LayoutParams.FLAG_NOT_TOUCHABLE
-        params.flags = (if (typing) TYPING_FLAGS else IDLE_FLAGS) or passing
+        params.flags = if (typing) TYPING_FLAGS else IDLE_FLAGS
+        shareTouches()
+        grip.describe((if (mode == Mode.WORKING) stop else mark).contentDescription.toString())
         // Taps by an app do not count as use, so a long task would otherwise be cut short by the screen timeout.
         if (mode in listOf(Mode.LISTENING, Mode.WORKING, Mode.QUESTION)) params.flags = params.flags or LayoutParams.FLAG_KEEP_SCREEN_ON
         if (!typing) {
@@ -532,7 +550,11 @@ class Bar(private val context: Context, private val settings: Settings, private 
         return minOf(dp(wanted), context.resources.displayMetrics.widthPixels - dp(24))
     }
 
-    /** Puts the bar where the round button is, growing towards the middle of the screen and never over its edge. */
+    /**
+     * Puts the bar where the round button is, growing towards the middle of the screen and never over its edge. The window
+     * itself always has room for the widest bar. If it changed its width, Android would show the old picture at the new
+     * place for a moment, and the bar would twitch.
+     */
     private fun place() {
         val screen = context.resources.displayMetrics
         val round = dp(48)
@@ -540,81 +562,67 @@ class Bar(private val context: Context, private val settings: Settings, private 
         val left = screen.widthPixels - right - round
         val fromLeft = left + round / 2 < screen.widthPixels / 2
         val width = width()
-        val edge = if (mode == Mode.RESTING || mode == Mode.WORKING) dp(PAD) else dp(12)
-        val x = (if (fromLeft) left else right).coerceIn(edge, maxOf(edge, screen.widthPixels - width - edge))
+        val button = (if (fromLeft) left else right).coerceIn(dp(PAD), screen.widthPixels - round - dp(PAD))
+        val near = if (small()) button else button.coerceIn(dp(12), maxOf(dp(12), screen.widthPixels - width - dp(12)))
         // Above the keyboard, wherever the button is.
         val y = if (typing) minOf(top, screen.heightPixels * 2 / 5) else top
         val side = if (fromLeft) Gravity.LEFT else Gravity.RIGHT
 
         params.gravity = (if (atBottom) Gravity.BOTTOM else Gravity.TOP) or side
-        params.x = x - dp(PAD)
-        params.y = (if (atBottom) dp(64) else y) - dp(PAD)
-        params.width = width + 2 * dp(PAD)
+        params.width = minOf(dp(WIDEST), screen.widthPixels)
         params.height = WRAP_CONTENT
+        params.x = (button - dp(PAD)).coerceIn(0, screen.widthPixels - params.width)
+        params.y = (if (atBottom) dp(64) else y) - dp(PAD)
         pill.layoutParams = (pill.layoutParams as FrameLayout.LayoutParams).apply {
             this.width = width
-            gravity = side
-            setMargins(0, 0, 0, 0)
+            gravity = side or Gravity.TOP
+            val aside = near - dp(PAD) - params.x
+            setMargins(if (fromLeft) aside else 0, 0, if (fromLeft) 0 else aside, 0)
         }
         row.gravity = Gravity.CENTER_VERTICAL or side
-        if (attached) windows.updateViewLayout(root, params)
-    }
 
-    /** Where the black body is on the screen: how far its near and far side are from the edge the bar holds on to. */
-    private class Spot(val gravity: Int, val near: Int, val far: Int, val top: Int, val bottom: Int)
-
-    private fun spot(): Spot? {
-        if (!attached || pill.width == 0) return null
-        val body = shell.visible()
-        val margins = pill.layoutParams as FrameLayout.LayoutParams
-        val x = params.x + dp(PAD) + margins.leftMargin + margins.rightMargin
-        val y = params.y + dp(PAD) + margins.topMargin
-        val toTheLeft = params.gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.LEFT
-        return Spot(
-            params.gravity,
-            x + if (toTheLeft) body.left else pill.width - body.right,
-            x + if (toTheLeft) body.right else pill.width - body.left,
-            y + body.top, y + body.bottom,
-        )
-    }
-
-    /**
-     * Moves the bar to its new place and lets its body flow there from where it is now. Meanwhile the window covers both,
-     * because resizing a window on every frame would stutter. [fresh] content fades in on the way.
-     */
-    private fun flow(fresh: Boolean) {
-        val old = spot()
-        morph?.cancel()
-        place()
-        if (old == null || old.gravity != params.gravity || !ValueAnimator.areAnimatorsEnabled()) return
-
-        val width = params.width - 2 * dp(PAD)
-        pill.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
-        val near = params.x + dp(PAD)
-        val top = params.y + dp(PAD)
-        val far = near + width
-        val bottom = top + pill.measuredHeight
-        if (!fresh && old.near == near && old.far == far && old.top == top && old.bottom == bottom) return
-
-        val toTheLeft = params.gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.LEFT
-        val start = if (toTheLeft) Rect(old.near - near, old.top - top, old.far - near, old.bottom - top)
-        else Rect(far - old.far, old.top - top, far - old.near, old.bottom - top)
-
-        params.x = minOf(near, old.near) - dp(PAD)
-        params.y = minOf(top, old.top) - dp(PAD)
-        params.width = maxOf(far, old.far) - params.x + dp(PAD)
-        params.height = maxOf(bottom, old.bottom) - params.y + dp(PAD)
-        (pill.layoutParams as FrameLayout.LayoutParams).apply {
-            val aside = near - dp(PAD) - params.x
-            if (toTheLeft) leftMargin = aside else rightMargin = aside
-            topMargin = top - dp(PAD) - params.y
-        }
-        pill.requestLayout()
+        gripParams.gravity = Gravity.TOP or side
+        gripParams.x = button
+        gripParams.y = top
+        if (!attached) return
         windows.updateViewLayout(root, params)
+        windows.updateViewLayout(grip, gripParams)
+    }
+
+    /** The bar is only a round button, resting or working. */
+    private fun small() = mode == Mode.RESTING || mode == Mode.WORKING
+
+    /** The window is wider than the round button and must not take taps from the app beside it, so [grip] takes them. */
+    private fun shareTouches() {
+        val watch = LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        val none = LayoutParams.FLAG_NOT_TOUCHABLE
+        params.flags = params.flags and (watch or none).inv() or (if (small()) none else watch) or (if (passing) none else 0)
+        gripParams.flags = gripParams.flags and (watch or none).inv() or (if (small()) watch else none) or (if (passing) none else 0)
+    }
+
+    /** Moves the bar to its new shape and lets its body flow there from where it is now. [fresh] content fades in on the way. */
+    private fun flow(fresh: Boolean) {
+        val held = listOf(params.gravity, params.x, params.y)
+        val old = Rect(shell.visible()).apply { offset(pill.left, pill.top) }
+        val shown = attached && pill.width > 0
+        morph?.cancel()
+        shell.morph(null, 1f)
+        place()
+        if (!shown || held != listOf(params.gravity, params.x, params.y) || !ValueAnimator.areAnimatorsEnabled()) return
+
+        val at = pill.layoutParams as FrameLayout.LayoutParams
+        pill.measure(View.MeasureSpec.makeMeasureSpec(at.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        val left = dp(PAD) + if (at.gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.LEFT) at.leftMargin
+        else params.width - 2 * dp(PAD) - at.rightMargin - at.width
+        if (!fresh && old == Rect(left, dp(PAD), left + at.width, dp(PAD) + pill.measuredHeight)) return
+
+        params.height = maxOf(pill.measuredHeight, old.height()) + 2 * dp(PAD)
+        windows.updateViewLayout(root, params)
+        old.offset(-left, -dp(PAD))
 
         fun step(part: Float) {
-            shell.morph(start, part)
-            if (fresh) listOf(question, row).forEach { it.alpha = ((part - 0.3f) / 0.6f).coerceIn(0f, 1f) }
+            shell.morph(old, part)
+            if (fresh) listOf(question, row).forEach { it.alpha = minOf(1f, part / 0.6f) }
         }
         pill.clipToOutline = true // Words must not show outside the body while it is still small.
         step(0f)
@@ -624,11 +632,12 @@ class Bar(private val context: Context, private val settings: Settings, private 
             addUpdateListener { step(it.animatedValue as Float) }
             doOnEnd { cut ->
                 morph = null
-                // When the next state cuts this short, the body flows on from where it was.
-                if (!cut) shell.morph(null, 1f)
                 listOf(question, row).forEach { it.alpha = 1f }
                 pill.clipToOutline = false
-                if (!cut && attached) place()
+                if (cut) return@doOnEnd
+                shell.morph(null, 1f)
+                params.height = WRAP_CONTENT
+                if (attached) windows.updateViewLayout(root, params)
             }
             start()
         }
@@ -663,7 +672,7 @@ class Bar(private val context: Context, private val settings: Settings, private 
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - fromX
                     val dy = event.rawY - fromY
-                    if (!moving && maxOf(abs(dx), abs(dy)) < slop) return true
+                    if (mode != Mode.RESTING || !moving && maxOf(abs(dx), abs(dy)) < slop) return true
                     if (!moving) morph?.end()
                     moving = true
                     val screen = context.resources.displayMetrics
@@ -706,6 +715,9 @@ class Bar(private val context: Context, private val settings: Settings, private 
 
     private companion object {
         const val PAD = 8
+
+        /** The widest bar, and room for it to keep off both edges. */
+        const val WIDEST = 324
         const val MORPH_MS = 280L
         val SENTENCE_END = Regex("[.?!]\\s")
         const val TYPING_FLAGS = LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH

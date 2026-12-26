@@ -194,4 +194,20 @@ class BarTest {
         assertTrue(params(root()).x >= 0)
         assertTrue(params(root()).x + params(root()).width <= screen)
     }
+
+    @Test fun onlyTheRoundButtonTakesTouchesWhileItRests() {
+        val grip = window("Freefall button")
+        fun takesTouches(v: View) = params(v).flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE == 0
+        val width = params(root()).width
+        assertTrue(takesTouches(grip) && !takesTouches(root()))
+        grip.performClick()
+        assertFalse(resting())
+        assertTrue(takesTouches(root()) && !takesTouches(grip))
+        bar.working("Tapping")
+        assertTrue(takesTouches(grip) && !takesTouches(root()))
+        grip.performClick()
+        assertEquals("stop", calls.last())
+        bar.result("Done.")
+        assertEquals(width, params(root()).width) // A window that changes its width makes the bar twitch.
+    }
 }

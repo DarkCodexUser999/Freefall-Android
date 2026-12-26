@@ -26,6 +26,7 @@ import freefall.core.Outcome
 import freefall.core.Pause
 import freefall.core.RiskJudge
 import freefall.core.Speech
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -59,6 +60,9 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     /** Puts the last answer back on the bar. */
     private var lastAnswer: () -> Unit = {}
     private var again: () -> Unit = {}
+
+    /** Milliseconds between the last spoken word and the start of the task. */
+    private var startedAfter: Long? = null
     @Volatile private var ownTouchUntil = 0L
 
     private class Question {
@@ -205,6 +209,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
 
     private fun start(text: String, guide: Boolean, spoken: Boolean) {
         if (agent != null) return
+        startedAfter = if (spoken) voice.quietFor else null
         followingUp = false
         guiding = guide
         reacted = false
@@ -230,7 +235,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
                 Log.e("Freefall", "task failed", e)
                 Outcome(false, "Something went wrong, so I stopped.")
             }
-            Log.i("Freefall", task.timing.toString())
+            Log.i("Freefall", "started after ${startedAfter ?: "-"} ms of silence; ${task.timing}")
             main.post {
                 finish(task, text, guide, if (problem != null && !outcome.finished && !task.stopped) Outcome(false, problem) else outcome)
             }
@@ -250,7 +255,10 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         question = null
         replying = null
         earlier.addLast(SystemClock.elapsedRealtime() to Exchange(request, outcome.message))
-        if (task.timing.turns > 0) settings.lastTiming = task.timing.toString()
+        if (task.timing.turns > 0) {
+            val start = startedAfter?.let { "started %.1f s after your last word, ".format(Locale.ROOT, it / 1000.0) }.orEmpty()
+            settings.lastTiming = start + task.timing
+        }
         if (!awake) return
         lastAnswer = { if (outcome.finished || outcome.byUser) bar.result(outcome.message) else bar.problem(outcome.message) }
         lastAnswer()

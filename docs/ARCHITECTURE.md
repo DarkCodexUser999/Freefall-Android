@@ -1,6 +1,6 @@
 # How it works
 
-This page explains the code of version 0.6.0 and the reasons behind it, for anyone who wants to change it or learn from it.
+This page explains the code of version 0.7.0 and the reasons behind it, for anyone who wants to change it or learn from it.
 To use the app, read the [user guide](USER_GUIDE.md). For what it sends and what protects the user, read
 [Privacy and security](../SECURITY.md).
 
@@ -62,6 +62,8 @@ explains them to the model.
 | `type #4 "text"`, `type "text"` | Replaces the text in a field, or in the one that has the focus. At most 2000 characters |
 | `press back`, `home`, `recents`, `notifications`, `enter` | Presses that key |
 | `open "Maps"`, `open "https://…"` | Opens an app, an `https` link or a `mailto:` draft |
+| `phone "torch on"` | Switches the flashlight, changes the volume, or controls music, without touching the screen. The list is in `Quick.kt` |
+| `timer 300`, `alarm 07:30` | Starts a timer, in seconds, or sets an alarm |
 | `wait 500` | Waits, in milliseconds, at most 10 seconds |
 | `look` | Asks for a picture with the next turn |
 | `more` | Says that the request sounds unfinished. Only right after the user has paused while speaking |
@@ -151,21 +153,38 @@ that, commands may already have run, and running them twice could send a message
 Silence alone does not tell a finished request from a pause to think. So the words decide, in three steps:
 
 1. **`Speech.kt`** judges what it can by itself. "Go back" is complete. Something that ends in "about" or "and" is not.
-2. **The model** judges the rest. After 0.7 seconds of silence the service already sends the request, with a note that the
+2. **The model** judges the rest. After 0.4 seconds of silence the service already sends the request, with a note that the
    user has only paused. The reply is either the first commands, which means the request makes sense as it is, or
-   `more`, which means it sounds unfinished. This costs a request now and then that is thrown away.
+   `more`, which means it sounds unfinished. This costs a request now and then that is thrown away,
+   so only the first two pauses are asked about that early. Later ones have to last 0.6 seconds.
 3. **Time** decides when neither has an answer: two seconds of silence. After words that sound unfinished, seven.
 
-The commands from step 2 are kept and not run until the request counts as finished (`HeadStart.kt`, `Agent.prepare`). That
-is the same trick as above under "Where the time goes", speculative execution: the thinking happens while the user falls silent.
+However fast the answer is, nothing starts before 0.6 seconds of silence. Until then the commands from
+step 2 are kept (`HeadStart.kt`, `Agent.prepare`). That is the same trick as above under "Where the time goes", speculative execution: the thinking happens while the user falls silent.
 
-The microphone stays open for another second and a half. If more words come, the task stops and starts again
+The microphone stays open until 2.2 seconds after the last word. If more words come, the task stops and starts again
 with the whole request. `Dictation.kt` holds the rules. It knows nothing about Android and is given the time as a number,
 so its tests need no waiting. `Voice.kt` strings several sessions of Android's speech recognizer together, because
 each one stops after a short silence that apps cannot reliably change.
 
 After a spoken task the service asks "Anything else?" and listens for six seconds (`followUp`). It never listens while it
 speaks, or it would hear itself. This is still no wake word: every conversation begins with a tap.
+
+Words can also be misheard. `AppNames.kt` finds WhatsApp for "What's App", and the model is told when a request was heard and
+not typed, so that it can work out what was meant.
+
+## How the bar moves
+
+A bar that changes its shape looks simple, and has two traps:
+
+- **Resizing the view on every frame** lays out the text again each time, and its lines jump about. So the text is laid out
+  once at its final size. Only the black body (`Shell.kt`) is drawn at a size in between, and clips the text.
+- **Resizing the window** makes Android show the old picture at the new place for a moment. The button twitched each time it
+  opened. So the window always has the width of the widest bar. It would then take taps meant for the app beside a small
+  button, so it takes none while the bar is small, and an invisible window the size of the button (`grip`) does.
+
+To see such things, record the screen of an emulator with `adb shell settings put global animator_duration_scale 6` and look at
+the frames one by one.
 
 ## Words worth knowing
 

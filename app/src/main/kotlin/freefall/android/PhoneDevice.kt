@@ -11,13 +11,19 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
+import android.hardware.camera2.CameraAccessException
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.hardware.display.DisplayManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.AlarmClock
 import android.util.Base64
 import android.util.DisplayMetrics
 import android.view.Display
+import android.view.KeyEvent
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
@@ -28,6 +34,7 @@ import freefall.core.Element
 import freefall.core.Key
 import freefall.core.Links
 import freefall.core.Observation
+import freefall.core.Quick
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
@@ -100,7 +107,8 @@ class PhoneDevice(
 
     override fun perform(command: Command, screen: Observation): String? {
         checkUnlocked()
-        val harmless = command is Command.Open || command is Command.Press || command is Command.Scroll
+        val harmless = command is Command.Open || command is Command.Press || command is Command.Scroll ||
+            command is Command.Do || command is Command.Timer || command is Command.Alarm
         if (tree?.packageName == service.packageName && !harmless) {
             return "this is the Freefall app itself; open another app"
         }
@@ -124,6 +132,10 @@ class PhoneDevice(
             }
             is Command.Press -> key(command.key)
             is Command.Open -> open(command.target)
+            is Command.Do -> quick(command.what)
+            is Command.Timer -> start(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, command.seconds).putExtra(AlarmClock.EXTRA_SKIP_UI, true))
+            is Command.Alarm -> start(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, command.hour)
+                .putExtra(AlarmClock.EXTRA_MINUTES, command.minute).putExtra(AlarmClock.EXTRA_SKIP_UI, true))
             else -> null
         }
     }
@@ -198,6 +210,50 @@ class PhoneDevice(
                 ?.performAction(AccessibilityAction.ACTION_IME_ENTER.id) ?: false
         }
         return if (done) null else "the ${key.name.lowercase()} key did not work here"
+    }
+
+    private fun quick(what: Quick): String? = when (what) {
+        Quick.TORCH_ON -> torch(true)
+        Quick.TORCH_OFF -> torch(false)
+        Quick.VOLUME_UP -> volume(AudioManager.ADJUST_RAISE, times = 2)
+        Quick.VOLUME_DOWN -> volume(AudioManager.ADJUST_LOWER, times = 2)
+        Quick.MUTE -> volume(AudioManager.ADJUST_MUTE)
+        Quick.UNMUTE -> volume(AudioManager.ADJUST_UNMUTE)
+        Quick.PLAY -> media(KeyEvent.KEYCODE_MEDIA_PLAY)
+        Quick.PAUSE -> media(KeyEvent.KEYCODE_MEDIA_PAUSE)
+        Quick.NEXT -> media(KeyEvent.KEYCODE_MEDIA_NEXT)
+        Quick.PREVIOUS -> media(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+    }
+
+    /** The light can be switched without the camera permission, because it takes no picture. */
+    private fun torch(on: Boolean): String? {
+        val cameras = service.getSystemService(CameraManager::class.java)
+        return try {
+            val light = cameras.cameraIdList.firstOrNull { cameras.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
+                ?: return "this phone has no flashlight"
+            cameras.setTorchMode(light, on)
+            null
+        } catch (e: CameraAccessException) {
+            "the camera is in use, so the flashlight is not available"
+        }
+    }
+
+    private fun volume(change: Int, times: Int = 1): String? {
+        val audio = service.getSystemService(AudioManager::class.java)
+        return try {
+            repeat(times) { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, change, AudioManager.FLAG_SHOW_UI) }
+            null
+        } catch (e: SecurityException) {
+            "Do Not Disturb does not allow that"
+        }
+    }
+
+    /** What a headset button does. It reaches the app that played something last. */
+    private fun media(key: Int): String? {
+        val audio = service.getSystemService(AudioManager::class.java)
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+        return null
     }
 
     private fun open(target: String): String? {

@@ -24,6 +24,9 @@ type "text"               (replace the text in the focused field)
 press back | press home | press recents | press notifications | press enter
 open "Name"               (open an installed app)
 open "https://example.com"
+phone "torch on"          (at once, without opening anything: ${Quick.entries.joinToString(", ") { it.words }})
+timer SECONDS             (starts a timer in the clock app)
+alarm HH:MM               (sets an alarm, on the 24-hour clock)
 wait MS                   (max 10000)
 say "short reply"         (shown to the user, and spoken if they want that)
 ask "question"            (waits for the user's answer, which you get next turn)
@@ -37,6 +40,7 @@ How to work:
 - Every reply costs the user a second or more, so use as few as you can. After a command that changes the screen, element numbers and coordinates are no longer valid, but you may go straight on with press "Name", type "text", press or open when you are fairly sure what the next screen shows. Each one waits for the new screen. If a name is not there, you will see the screen and can choose.
 - When your last command completes the task, write done right after it in the same reply. Not when the user asked a question whose answer you have not seen yet.
 - Most turns come without a screenshot, because the element list is enough and that is faster. Use look only when the list does not tell you what to do.
+- For the flashlight, the volume, playing music, a timer or an alarm, use phone, timer or alarm and never the app. Then write done.
 - Open apps with open "Name", never by hunting for icons.
 - To search YouTube or the web, open the results directly: open "https://www.youtube.com/results?search_query=WORDS" or open "https://www.google.com/search?q=WORDS", with + between words.
 - As soon as the elements show that the task is done, write done. Do not check again.

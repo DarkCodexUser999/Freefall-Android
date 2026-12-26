@@ -381,8 +381,9 @@ class Agent(
         }
     }
 
-    /** Filling a field leaves the rest of the screen as it was, so the next line can still run. */
-    private fun staysPut(command: Command) = command is Command.TypeInto || command is Command.Type || dryRun
+    /** What Android does by itself does not show. Filling a field leaves the rest of the screen as it was, so the next line can still run. */
+    private fun staysPut(command: Command) = command is Command.TypeInto || command is Command.Type ||
+        command is Command.Do || command is Command.Timer || command is Command.Alarm || dryRun
 
     private fun execute(command: Command, line: String, gate: SafetyGate, screen: Observation): String? {
         when (val verdict = gate.check(command, screen)) {
@@ -438,8 +439,19 @@ class Agent(
         private fun finished(command: Command) = when (command) {
             is Command.Open -> Links.parse(command.target)?.let(Links::searchWords)?.let { "Here are the results for $it." }
                 ?: "Opened ${command.target.replaceFirstChar(Char::uppercase)}."
+            is Command.Do -> command.what.done
+            is Command.Timer -> "Your timer is set for ${length(command.seconds)}."
+            is Command.Alarm -> "Your alarm is set for ${clock(command)}."
             else -> "Done."
         }
+
+        private fun length(seconds: Int): String {
+            fun part(count: Int, name: String) = if (count == 0) null else if (count == 1) "1 $name" else "$count ${name}s"
+            return listOfNotNull(part(seconds / 3600, "hour"), part(seconds / 60 % 60, "minute"), part(seconds % 60, "second")).joinToString(" ")
+        }
+
+        private fun clock(alarm: Command.Alarm) =
+            "%d:%02d %s".format(Locale.ROOT, (alarm.hour + 11) % 12 + 1, alarm.minute, if (alarm.hour < 12) "AM" else "PM")
 
         fun describe(command: Command, screen: Observation? = null): String {
             fun name(id: Int) = screen?.element(id)?.label?.ifBlank { null }?.let { "\"${it.take(40)}\"" } ?: "#$id"
@@ -452,6 +464,9 @@ class Agent(
                 is Command.Scroll -> "Scrolling"
                 is Command.Open -> Links.parse(command.target)?.let(Links::searchWords)?.let { "Searching for ${it.take(60)}" }
                     ?: "Opening ${command.target.take(60)}"
+                is Command.Do -> command.what.done.trimEnd('.')
+                is Command.Timer -> "Setting a timer for ${length(command.seconds)}"
+                is Command.Alarm -> "Setting an alarm for ${clock(command)}"
                 is Command.Press -> "Pressing ${command.key.name.lowercase()}"
                 else -> "Working"
             }

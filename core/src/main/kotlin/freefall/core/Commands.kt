@@ -15,6 +15,13 @@ sealed interface Command {
     data class Type(val text: String) : Command
     data class Press(val key: Key) : Command
     data class Open(val target: String) : Command
+
+    /** Done by Android itself, without touching the screen. */
+    data class Do(val what: Quick) : Command
+    data class Timer(val seconds: Int) : Command
+
+    /** On the 24-hour clock. */
+    data class Alarm(val hour: Int, val minute: Int) : Command
     data class Wait(val ms: Long) : Command
     data class Say(val text: String) : Command
     data class Ask(val question: String) : Command
@@ -40,6 +47,8 @@ class BadCommand(message: String) : Exception(message)
 
 object CommandParser {
     const val MAX_TYPE_CHARS = 2000
+    const val DAY = 24 * 3600
+    private val clock = Regex("([01]?\\d|2[0-3]):([0-5]\\d)")
     private const val MAX_WAIT_MS = 10_000L
     private val fence = Regex("^`{3}\\w*$")
     private val number = Regex("-?\\d+(?:\\.\\d+)?")
@@ -71,6 +80,12 @@ object CommandParser {
                     Command.Type(typed(rest, line))
                 }
             "open" -> Command.Open(quoted(rest, line).ifBlank { throw BadCommand("open needs a name") })
+            "phone" -> quoted(rest, line).trim().lowercase().let { words ->
+                Command.Do(Quick.entries.firstOrNull { it.words == words } ?: throw BadCommand("phone cannot do that: ${line.take(60)}"))
+            }
+            "timer" -> Command.Timer(ints(rest, 1, line)[0].also { if (it !in 1..DAY) throw BadCommand("a timer runs up to 24 hours: ${line.take(60)}") })
+            "alarm" -> clock.matchEntire(rest)?.let { Command.Alarm(it.groupValues[1].toInt(), it.groupValues[2].toInt()) }
+                ?: throw BadCommand("alarm needs a time like 07:30: ${line.take(60)}")
             "wait" -> Command.Wait(ints(rest, 1, line)[0].toLong().coerceIn(0, MAX_WAIT_MS))
             "say", "answer" -> Command.Say(quoted(rest, line))
             "ask" -> Command.Ask(quoted(rest, line).ifBlank { throw BadCommand("ask needs a question") })

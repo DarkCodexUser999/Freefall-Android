@@ -27,6 +27,7 @@ import android.view.KeyEvent
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import freefall.core.AppNames
 import freefall.core.Command
 import freefall.core.Device
 import freefall.core.DeviceException
@@ -269,13 +270,9 @@ class PhoneDevice(
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = service.packageManager.queryIntentActivities(launcher, 0)
             .map { it.loadLabel(service.packageManager).toString() to it.activityInfo }
-        val name = target.trim()
-        val matches = listOf<(String) -> Boolean>(
-            { it.equals(name, true) },
-            { it.startsWith(name, true) },
-            { it.contains(name, true) },
-        ).firstNotNullOfOrNull { test -> apps.filter { test(it.first) }.distinctBy { it.second.packageName }.ifEmpty { null } }
-            ?: return "no app called \"$name\" is installed"
+        val names = AppNames.match(target, apps.map { it.first })
+        val matches = apps.filter { it.first in names }.distinctBy { it.second.packageName }
+        if (matches.isEmpty()) return "no app called \"${target.trim()}\" is installed"
         if (matches.size > 1) return "several apps match: " + matches.take(5).joinToString { it.first }
         val app = matches.single().second
         return start(launcher.setClassName(app.packageName, app.name))

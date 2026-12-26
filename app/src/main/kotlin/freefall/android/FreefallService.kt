@@ -194,7 +194,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
     private fun setupProblem(config: ModelConfig) = config.problem()
         ?: if (settings.consented(config.vendor)) null else "Open Freefall and agree to what is sent to ${config.vendor.title} first."
 
-    private fun newAgent(guide: Boolean): Agent {
+    private fun newAgent(guide: Boolean, spoken: Boolean): Agent {
         val config = settings.config()
         // Instant commands work without a model, so a missing one is only reported when a task needs it.
         val planner = if (setupProblem(config) == null) HttpPlanner(config, onRetry = host::status) else null
@@ -204,7 +204,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
             else -> Mode.DO
         }
         val judge = if (planner != null && settings.secondCheck) RiskJudge(HttpPlanner(config)) else null
-        return Agent(PhoneDevice(this, touches), host, planner, config.space, mode, judge, recent())
+        return Agent(PhoneDevice(this, touches), host, planner, config.space, mode, judge, recent(), spoken = spoken)
     }
 
     private fun start(text: String, guide: Boolean, spoken: Boolean) {
@@ -222,7 +222,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
         val ready = attempt?.takeIf { spoken && Speech.same(it.text, text) }
         if (ready == null) attempt?.agent?.stop()
         attempt = null
-        val task = ready?.agent ?: newAgent(guide)
+        val task = ready?.agent ?: newAgent(guide, spoken)
         agent = task
         bar.working("Starting…")
         if (spoken) main.postDelayed({
@@ -353,7 +353,7 @@ class FreefallService : AccessibilityService(), Bar.Actions, Voice.Events {
             voice.finished(text)
             return
         }
-        val early = Attempt(text, newAgent(guide = false))
+        val early = Attempt(text, newAgent(guide = false, spoken = true))
         dropAttempt()
         attempt = early
         thread(name = "freefall-listen") {

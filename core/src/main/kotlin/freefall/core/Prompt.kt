@@ -93,12 +93,16 @@ How to work:
         answers: List<String> = emptyList(),
         earlier: List<Exchange> = emptyList(),
         paused: Boolean = false,
+        spoken: Boolean = false,
     ): String = buildString {
         if (earlier.isNotEmpty()) {
             appendLine("Earlier requests (finished):")
             earlier.forEach { appendLine("- \"${oneLine(it.request)}\" -> ${oneLine(it.result)}") }
         }
         appendLine("Task: $task")
+        if (spoken) {
+            appendLine("(Heard by speech recognition, so words may be wrong, above all names. If one makes no sense, take what sounds like it and fits the phone, such as an app, a contact or something on the screen.)")
+        }
         if (notes.isNotEmpty()) appendLine("Notes: " + notes.takeLast(5).joinToString(" | "))
         answers.forEach { appendLine(it) }
         appendLine("App in front: ${oneLine(screen.app)}")

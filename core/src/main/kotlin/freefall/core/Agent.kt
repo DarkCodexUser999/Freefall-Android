@@ -76,6 +76,7 @@ class Agent(
     private val judge: RiskJudge? = null,
     private val earlier: List<Exchange> = emptyList(),
     private val maxTurns: Int = 30,
+    private val spoken: Boolean = false,
 ) {
     @Volatile var stopped = false
         private set
@@ -116,7 +117,7 @@ class Agent(
             return Pause.UNKNOWN // Said when the task really starts.
         }
         val ahead = HeadStart(task, screen)
-        val user = Prompt.context(task, screen, space, 1, maxTurns, ran, feedback, notes, answers, earlier, paused = true)
+        val user = Prompt.context(task, screen, space, 1, maxTurns, ran, feedback, notes, answers, earlier, paused = true, spoken = spoken)
         thread(name = "freefall-ahead") {
             try {
                 planner.stream(Prompt.system(space), user, screen.jpegBase64, ahead::add)
@@ -236,7 +237,7 @@ class Agent(
 
     /** One model reply. Returns the lines it wrote. */
     private fun turn(task: String, screen: Observation, gate: SafetyGate, turn: Int, ahead: HeadStart?): List<String> {
-        val user = Prompt.context(task, screen, space, turn, maxTurns, ran, feedback, notes, answers, earlier)
+        val user = Prompt.context(task, screen, space, turn, maxTurns, ran, feedback, notes, answers, earlier, spoken = spoken)
         feedback.clear()
         val lines = mutableListOf<String>()
         val splitter = LineSplitter()

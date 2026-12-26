@@ -2,7 +2,7 @@
 
 Say or type what you want, and an AI model operates your phone: it opens apps, taps, scrolls and types until the job is done.
 
-![Version 0.6.0](https://img.shields.io/badge/version-0.6.0-black)
+![Version 0.7.0](https://img.shields.io/badge/version-0.7.0-black)
 ![Android 11 or later](https://img.shields.io/badge/Android-11%20or%20later-black)
 ![Kotlin](https://img.shields.io/badge/Kotlin-no%20extra%20libraries-black)
 [![MIT license](https://img.shields.io/badge/license-MIT-black)](LICENSE)
@@ -28,7 +28,8 @@ desktop, rewritten in Kotlin. It is not affiliated with Freefall or OpenAI.
   what is next.
 - **Show you how** instead: it explains the steps and marks where to tap, and touches nothing.
 - **Follow up.** After one request, "now do the same for Ben" works.
-- **Do simple things at once**, without a model or a key: "scroll down", "go back", "open Maps", "search YouTube for cats".
+- **Do simple things at once**, without a model or a key: "scroll down", "open Maps", "flashlight on", "volume up", "set a timer
+  for 5 minutes", "search YouTube for cats". Common Hindi phrases such as "YouTube kholo" work too.
 - **Use the model you like**: OpenAI, Anthropic, Google Gemini, OpenRouter, or your own server such as Ollama or LM Studio.
 - **Stay out of the way**: a round button that opens into a small black bar, and a power symbol that turns everything off and
   gives the accessibility permission back.

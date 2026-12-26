@@ -7,8 +7,8 @@ android {
         applicationId = "freefall.android"
         minSdk = 30 // The first version with accessibility screenshots and the Enter action.
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = 7
+        versionName = "0.7.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

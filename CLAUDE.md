@@ -85,3 +85,12 @@ files, keystores or personal details, in any commit. Push every finished version
   Learned: Android shortens a text at its start only if it has one line and no movement method.
   Tried on an Android 11 emulator with stand-ins for the model and the speech recognizer. Not yet known: how well real
   models judge pauses, and how spoken replies sound and overlap on a real phone.
+- 2026-12-26, cloud: 0.7.0, faster and smoother, after "works perfectly smooth, but it could be smoother" on a real phone.
+  The bar flows between its shapes (`Shell.kt`, `Bar.flow`). Never change the width of the bar's window: Android then shows
+  the old picture at the new place for a moment. Touches on the small button go to a window of their own (`grip`).
+  Faster: the model is asked after 0.4 s of silence, a spare connection stands by, shorter waits before the first step and
+  each press. Flashlight, volume, music, timers and alarms without a model (`Quick.kt`), some Hindi phrases, app names that
+  were heard wrong. "Last task" shows how soon a spoken request started.
+  Safer: asks before Allow, Call, Install, Share and the like. A saved key can be deleted and consent taken back.
+  Tried on an Android 11 emulator with stand-ins for the model and the speech recognizer. Not yet known: whether asking
+  earlier runs into the request limit of a free key.

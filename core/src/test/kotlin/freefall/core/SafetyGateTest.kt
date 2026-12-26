@@ -86,4 +86,20 @@ class SafetyGateTest {
         for (t in listOf("Postcard", "Settings", "Sender list", "Paid", "Play", "Описание"))
             assertFalse(t, Risk.risky(t))
     }
+
+    @Test fun asksBeforeGivingPermissionCallingAndInstalling() {
+        for (t in listOf("Allow", "Allow only while using the app", "While using the app", "Only this time", "Call Anna", "Video call", "Install",
+            "Share", "Confirm", "Subscribe", "Clear data", "Installieren", "Autoriser", "अनुमति दें", "允许"))
+            assertTrue(t, Risk.agrees(t))
+        for (t in listOf("Don't allow", "Don’t allow", "Calls", "Call history", "Installed apps", "Sharing", "Subscriptions", "Allowed", "Recall", "Cancel",
+            "Anna, missed voice call, yesterday at 9:41 in the evening"))
+            assertFalse(t, Risk.agrees(t))
+    }
+
+    @Test fun aQuestionToAgreeCountsWhateverTheButtonSays() {
+        fun dialog(text: String) = Observation(100, 1000, null, "Android", elements, text)
+        asks(Command.PressElement(7), dialog("Allow Maps to access this phone's location?"))
+        allows(Command.PressElement(8), dialog("Allow Maps to access this phone's location?"))
+        allows(Command.PressElement(7), dialog("You can share this later. Which sound do you like?"))
+    }
 }

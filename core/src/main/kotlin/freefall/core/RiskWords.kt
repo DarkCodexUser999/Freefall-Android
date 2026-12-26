@@ -22,6 +22,18 @@ internal object RiskWords {
         RegexOption.IGNORE_CASE,
     )
 
+    /**
+     * Freefall's own list, for what buttons on a phone say: giving permission, calling, installing, sharing, agreeing.
+     * These words are common in ordinary text too, so they only count on a short button or in the question of a dialog.
+     */
+    val AGREES = Regex(
+        """(?<![\p{L}\p{N}_])(allow|only this time|while using the app|grant|accept|agree|call|dial|video call|voice call|install|share|confirm|subscribe|donate|book now|reset|factory reset|force stop|clear (?:all )?(?:app )?(?:data|storage|history)|permitir|aceptar|llamar|instalar|compartir|confirmar|suscribirse|autoriser|accepter|appeler|installer|partager|confirmer|s['’]abonner|zulassen|akzeptieren|zustimmen|anrufen|installieren|teilen|bestätigen|abonnieren|aceitar|ligar|compartilhar|partilhar|inscrever-se|разрешить|принять|позвонить|установить|поделиться|подтвердить|подписаться)(?![\p{L}\p{N}_])(?!\s+(?:history|logs?|settings|forwarding|list))""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** The same in scripts where words have no clear edges to look for. */
+    val AGREES_PLAIN = Regex("""अनुमति दें|स्वीकार करें|सहमत|कॉल करें|इंस्टॉल करें|शेयर करें|पुष्टि करें|सदस्यता लें|السماح|موافق|اتصال|تثبيت|مشاركة|تأكيد|اشتراك|允许|允許|同意|呼叫|安装|安裝|分享|订阅|許可|同意する|発信|インストール|共有|허용|동의|통화|설치|공유|구독""")
+
     val BACKS_OUT = Regex(
         """^(cancel|no|not now|don['’]?t(?![\p{L}\p{N}_]).*|keep(?![\p{L}\p{N}_]).*|close|back|dismiss|never mind|cancelar|cerrar|no|annuler|fermer|non|abbrechen|schließen|nein|fechar|não|отмена|отменить|закрыть|нет|إلغاء|الغاء|إغلاق|اغلاق|لا|रद्द करें|रद्द|बंद करें|नहीं|取消|关闭|關閉|否|キャンセル|閉じる|いいえ|취소|닫기|아니요|아니오)\z""",
         RegexOption.IGNORE_CASE,

@@ -58,9 +58,9 @@ class SafetyGate(private val task: String) {
             return Verdict.Confirm("Tap something I can't identify in ${screen.app}?")
         }
         if (target.editable) return Verdict.Allow
-        if (Risk.risky(target.label)) return Verdict.Confirm("Tap \"${short(target.label)}\" in ${screen.app}?")
+        if (Risk.risky(target.label) || Risk.agrees(target.label)) return Verdict.Confirm("Tap \"${short(target.label)}\" in ${screen.app}?")
         val dialog = screen.dialogText
-        if (dialog != null && Risk.risky(dialog) && !Risk.backsOut(target.label)) {
+        if (dialog != null && (Risk.risky(dialog) || Risk.asksToAgree(dialog)) && !Risk.backsOut(target.label)) {
             return Verdict.Confirm("Tap \"${short(target.label)}\"? The dialog says: ${short(dialog)}")
         }
         return Verdict.Allow
@@ -143,6 +143,22 @@ object Risk {
                 RiskWords.PLAIN.containsMatchIn(it)
         }
     }
+
+    /** A short button that gives permission, calls, installs, shares or agrees. A line of a list only mentions such things. */
+    fun agrees(label: String): Boolean {
+        val text = clean(label)
+        return text.length <= BUTTON && !backsOut(text) && (RiskWords.AGREES.containsMatchIn(text) || RiskWords.AGREES_PLAIN.containsMatchIn(text))
+    }
+
+    /** A dialog that asks for it, like "Allow Maps to use your location?" above a button that only says OK. */
+    fun asksToAgree(dialog: String) = question.findAll(clean(dialog)).any {
+        RiskWords.AGREES.containsMatchIn(it.value) || RiskWords.AGREES_PLAIN.containsMatchIn(it.value)
+    }
+
+    private const val BUTTON = 40
+    private val question = Regex("[^.?!？\\n]+[?？]")
+
+    private fun clean(text: String) = invisible.replace(Normalizer.normalize(text, Normalizer.Form.NFKC), "")
 
     fun backsOut(label: String) = RiskWords.BACKS_OUT.containsMatchIn(label.trim().lowercase())
 

@@ -221,12 +221,12 @@ class Bar(private val context: Context, private val settings: Settings, private 
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(0x66FF6B4A)
-            setStroke(dp(2), Look.CORAL)
+            setStroke(dp(3), Look.CORAL)
         }
         alpha = 0f
     }
     private val dotParams = LayoutParams(
-        dp(36), dp(36), LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        dp(56), dp(56), LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             LayoutParams.FLAG_LAYOUT_NO_LIMITS,
         PixelFormat.TRANSLUCENT,
@@ -365,12 +365,17 @@ class Bar(private val context: Context, private val settings: Settings, private 
     fun pointAt(x: Float, y: Float) {
         if (!attached) return
         if (mode == Mode.WORKING) orb.tapped()
-        dotParams.x = x.toInt() - dp(18)
-        dotParams.y = y.toInt() - dp(18)
+        dotParams.x = x.toInt() - dp(28)
+        dotParams.y = y.toInt() - dp(28)
         windows.updateViewLayout(dot, dotParams)
         dot.animate().cancel()
         dot.alpha = 1f
-        dot.animate().alpha(0f).setStartDelay(350).setDuration(300).start()
+        // Closes in on the place, then fades.
+        dot.scaleX = 1f
+        dot.scaleY = 1f
+        dot.animate().scaleX(0.55f).scaleY(0.55f).setStartDelay(0).setDuration(180).withEndAction {
+            dot.animate().alpha(0f).setStartDelay(220).setDuration(260).start()
+        }.start()
     }
 
     /** A numbered marker for "show me how". It never takes touches, so the user can tap what it points at. */
@@ -393,7 +398,9 @@ class Bar(private val context: Context, private val settings: Settings, private 
             this.x = (x.toInt() - view.measuredWidth / 2).coerceIn(0, maxOf(0, screen.widthPixels - view.measuredWidth))
             this.y = y.toInt() + dp(14)
         }
+        view.alpha = 0f
         windows.addView(view, place)
+        view.animate().alpha(1f).setStartDelay(marks.size * 90L).setDuration(220).start()
         marks += view
     }
 
